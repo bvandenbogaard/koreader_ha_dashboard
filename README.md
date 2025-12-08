@@ -38,7 +38,13 @@ If everything works out, you should see this settings screen after a welcome mes
 *(Don't worry, the token in the screenshot is fake.)*
 
 ## Usage
-Once installed, you can access Home Assistant from the KOReader menu. When you start the dashboard for the first time, the settings dialog will appear. Enter the URL and token and then save your settings by tapping `Test and save`. After the test succeeds, a dialog with a list of devices will show.
+Once installed, you can access Home Assistant from the KOReader menu. When you start the dashboard for the first time, the settings dialog will appear. Enter the URL and token and then save your settings by tapping `Test and save`.
+
+**Note:** This portion of the plugin is highly in development and is subject to change in the future.
+
+After the test succeeds, you should see an empty dashboard with `No items` in the bottom. You need to select things you want to show, because Home Assistant exposes a lot of things which would clutter the dashboard.
+
+Tapping the plus icon in the top left opens a dialog with a list of devices. Here you can browse and search for the device you want to add. You can search by tapping the page number in the bottom. After picking the device a dialog allows you to customize the device. The defaults are mostly fine for lights and switches but you might want to change default behaviour. Tap `Save` and the device should appear on the dashboard from now on.
 
 ## Features
 - Specify a list of devices you want to control from KOReader
