@@ -4,6 +4,7 @@ local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 -- Keep requests short so an unreachable Home Assistant doesn't freeze the UI.
 local BLOCK_TIMEOUT = 5   -- seconds without receiving any data
@@ -100,10 +101,10 @@ function HAClient:_handle_response(status, body, success_callback)
         return nil, _("API not found, check your URL")
     elseif type(status) ~= "number" then
         logger.err("HAClient: Connection failed: " .. tostring(status))
-        return nil, string.format(_("Connection failed: %s"), tostring(status))
+        return nil, T(_("Connection failed: %1"), tostring(status))
     else
         logger.err("HAClient: Request failed with status " .. tostring(status))
-        return nil, _("Request failed with status " .. tostring(status))
+        return nil, T(_("Request failed with status %1"), status)
     end
 end
 
@@ -145,16 +146,6 @@ function HAClient:getAllStates()
         end
         return states_by_id
     end)
-end
-
---- Get the state of a specific entity by its ID.
----@param entity_id string "Entity ID to get the state for"
----@return table|nil "Entity state or nil if not available"
----@return string|nil "Error message if the request fails"
-function HAClient:getStateByEntityId(entity_id)
-    logger.info("HAClient: Getting state for entity id: " .. entity_id)
-    local status, body = self:_request("GET", "/api/states/" .. entity_id, true)
-    return self:_handle_response(status, body)
 end
 
 --- Call a service in Home Assistant.

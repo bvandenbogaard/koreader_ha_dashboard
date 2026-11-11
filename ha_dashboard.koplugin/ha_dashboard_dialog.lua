@@ -5,7 +5,9 @@ local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
 local HAActionDialog = require("ha_action_dialog")
 local HAEntitySelectionDialog = require("ha_entity_selection_dialog")
+local HAUtil = require("ha_util")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local HADashboardDialog = {}
 HADashboardDialog.__index = HADashboardDialog
@@ -14,6 +16,10 @@ HADashboardDialog.__index = HADashboardDialog
 ---@field main HADashboard "Reference to the main HADashboard instance"
 ---@field dialog any "Dialog instance"
 ---@field onActionAddedCallback fun() "Callback function when an action is added"
+---@field pollerFunctionObject function|nil "Scheduled refresh function, kept so it can be unscheduled"
+---@field pollerInterval number "Seconds between state refreshes"
+---@field networkWarning any "Popup shown while the network is disconnected"
+---@field errorMessage any "Popup shown when Home Assistant can't be reached"
 
 --- Constructor for HADashboardDialog.
 ---@param main HADashboard "Reference to the main HADashboard instance"
@@ -66,8 +72,7 @@ function HADashboardDialog:onNetworkDisconnected()
     UIManager:show(self.networkWarning)
 end
 
---- Create and show the entity selection dialog.
----@return table "New instance of HAEntitySelectionDialog"
+--- Create and show the dashboard menu and start polling entity states.
 function HADashboardDialog:createDialog()
     self.menu_container = CenterContainer:new {
         dimen = Screen:getSize(),
@@ -102,7 +107,6 @@ function HADashboardDialog:createDialog()
 
     local loading_msg = InfoMessage:new {
         text = _("Loading Home Assistant data..."),
-        duration = 0,
     }
     UIManager:show(loading_msg)
 
@@ -124,7 +128,7 @@ function HADashboardDialog:_refreshStates()
 
     if all_states == nil then
         self.errorMessage = InfoMessage:new {
-            text = string.format(_("HA Dashboard offline: %s"), err or _("unknown error")),
+            text = T(_("HA Dashboard offline: %1"), err or _("unknown error")),
             timeout = self.pollerInterval,
             icon = "notice-warning",
             dismiss_callback = function()
@@ -144,6 +148,10 @@ function HADashboardDialog:_refreshStates()
     UIManager:scheduleIn(self.pollerInterval, self.pollerFunctionObject)
 end
 
+--- Keep only the states of entities the user added to the dashboard.
+---@private
+---@param all_states table "All entity states indexed by entity ID"
+---@return table "Entity states indexed by entity ID"
 function HADashboardDialog:_filterStates(all_states)
     local filtered = {}
     for _, entity in ipairs(self.main.settings.data.entities or {}) do
@@ -154,6 +162,9 @@ function HADashboardDialog:_filterStates(all_states)
     return filtered
 end
 
+--- Rebuild the menu items from the given states and redraw.
+---@private
+---@param entity_states table "Entity states indexed by entity ID"
 function HADashboardDialog:_updateStates(entity_states)
     if not self.dialog then
         return
@@ -164,18 +175,6 @@ function HADashboardDialog:_updateStates(entity_states)
     self.dialog.item_table = item_table
     self.dialog:updateItems()
     UIManager:setDirty(self.dialog, "ui")
-end
-
---- Handle the response from the Home Assistant API.
----@private
----@param entity table "Entity data from the API"
----@return string "Formatted entity text"
-function HADashboardDialog:_formatEntityText(entity)
-    local name = entity.attributes and entity.attributes.friendly_name or entity.entity_id
-    local state = entity.state or _("unknown")
-    local unit = entity.attributes and entity.attributes.unit_of_measurement or ""
-    local sep = (unit ~= "" and state ~= "unknown" and state ~= "unavailable") and " " or ""
-    return string.format("%s (%s%s%s)", name, state, sep, unit)
 end
 
 --- Build the items for the entity dialog.
@@ -196,7 +195,7 @@ function HADashboardDialog:_buildEntityItems(entity_states)
 
     for _, entity in pairs(entity_states) do
         table.insert(item_table, {
-            text = self:_formatEntityText(entity),
+            text = HAUtil.formatEntityText(entity),
             callback = function()
                 coroutine.wrap(function()
                     local entity_settings = findById(self.main.settings.data.entities, entity.entity_id)
@@ -232,7 +231,7 @@ function HADashboardDialog:_buildEntityItems(entity_states)
         })
     end
 
-    return item_table
+    return HAUtil.sortItemsByText(item_table)
 end
 
 return HADashboardDialog

@@ -4,7 +4,9 @@ local CenterContainer = require("ui/widget/container/centercontainer")
 local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
 local HAActionDialog = require("ha_action_dialog")
+local HAUtil = require("ha_util")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local HAEntitySelectionDialog = {}
 HAEntitySelectionDialog.__index = HAEntitySelectionDialog
@@ -29,8 +31,7 @@ function HAEntitySelectionDialog:new(main, onActionAddedCallback)
     return obj
 end
 
---- Create and show the entity selection dialog.
----@return table "New instance of HAEntitySelectionDialog"
+--- Create the container and start loading entities; the menu is shown once they arrive.
 function HAEntitySelectionDialog:createDialog()
     self.menu_container = CenterContainer:new {
         dimen = Screen:getSize(),
@@ -44,7 +45,6 @@ end
 function HAEntitySelectionDialog:_loadStatesAsync()
     local loading_msg = InfoMessage:new {
         text = _("Loading Home Assistant data..."),
-        duration = 0,
     }
     UIManager:show(loading_msg)
 
@@ -55,8 +55,8 @@ function HAEntitySelectionDialog:_loadStatesAsync()
 
             if not entity_states then
                 UIManager:show(InfoMessage:new {
-                    text = string.format(_("Error loading states: %s"), err or "?"),
-                    duration = 3,
+                    text = T(_("Error loading states: %1"), err or _("unknown error")),
+                    timeout = 3,
                 })
                 return
             end
@@ -88,18 +88,6 @@ function HAEntitySelectionDialog:_renderUI(entity_states)
     UIManager:show(self.menu_container)
 end
 
---- Handle the response from the Home Assistant API.
----@private
----@param entity table "Entity data from the API"
----@return string "Formatted entity text"
-function HAEntitySelectionDialog:_formatEntityText(entity)
-    local name = entity.attributes and entity.attributes.friendly_name or entity.entity_id
-    local state = entity.state or _("unknown")
-    local unit = entity.attributes and entity.attributes.unit_of_measurement or ""
-    local sep = (unit ~= "" and state ~= "unknown" and state ~= "unavailable") and " " or ""
-    return string.format("%s (%s%s%s)", name, state, sep, unit)
-end
-
 --- Build the items for the entity selection dialog.
 ---@private
 ---@param entity_states table "Table containing entity states"
@@ -109,7 +97,7 @@ function HAEntitySelectionDialog:_buildEntityItems(entity_states)
 
     for _, entity in pairs(entity_states) do
         table.insert(item_table, {
-            text = self:_formatEntityText(entity),
+            text = HAUtil.formatEntityText(entity),
             callback = function()
                 HAActionDialog:new({
                     entity_id = entity.entity_id,
@@ -121,11 +109,7 @@ function HAEntitySelectionDialog:_buildEntityItems(entity_states)
         })
     end
 
-    table.sort(item_table, function(a, b)
-        return a.text < b.text
-    end)
-
-    return item_table
+    return HAUtil.sortItemsByText(item_table)
 end
 
 return HAEntitySelectionDialog

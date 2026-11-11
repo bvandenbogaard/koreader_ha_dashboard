@@ -5,6 +5,7 @@ local UIManager = require("ui/uimanager")
 local HAClient = require("ha_client")
 
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local HASettingsDialog = {}
 HASettingsDialog.__index = HASettingsDialog
@@ -94,7 +95,6 @@ function HASettingsDialog:useSettings()
 
     local test_msg = InfoMessage:new {
         text = _("Testing settings..."),
-        duration = 0,
     }
     UIManager:show(test_msg)
 
@@ -105,7 +105,7 @@ function HASettingsDialog:useSettings()
                 UIManager:close(test_msg)
 
                 local confirm_msg = ConfirmBox:new {
-                    text = _("Test failed: ") .. (err or "unknown error") .. "\n" .. _("Use settings anyway?"),
+                    text = T(_("Test failed: %1\nUse settings anyway?"), err or _("unknown error")),
                     ok_text = _("Yes"),
                     ok_callback = function()
                         UIManager:close(self.dialog)

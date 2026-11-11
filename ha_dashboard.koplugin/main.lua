@@ -7,6 +7,7 @@ local HASettingsDialog = require("ha_settings_dialog")
 local HAClient = require("ha_client")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
+local util = require("util")
 local _ = require("gettext")
 
 --- Home Assistant Dashboard plugin for Koreader.
@@ -68,7 +69,8 @@ function HADashboard:loadSettings()
     if next(self.settings.data) == nil then
         logger.dbg("HADashboard: No settings file found, using default settings")
         self.updated = true
-        self.settings.data = require("settings")
+        -- Copy so we never mutate the cached module table.
+        self.settings.data = util.tableDeepCopy(require("ha_dashboard_defaults"))
         self.show_welcome_message = true
     else
         logger.dbg("HADashboard: Settings file found, using existing settings")

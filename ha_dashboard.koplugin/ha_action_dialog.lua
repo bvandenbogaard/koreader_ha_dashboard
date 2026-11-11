@@ -23,7 +23,6 @@ function HAActionDialog:new(settings, onActionAddedCallback)
         dialog = nil,
         onActionAddedCallback = onActionAddedCallback,
     }
-    print(onActionAddedCallback)
     setmetatable(obj, self)
     obj:createDialog()
     return obj
@@ -51,7 +50,7 @@ function HAActionDialog:createDialog()
             },
             {
                 description = _("Data"),
-                text = json.encode(self.settings.data) or "",
+                text = self.settings.data and json.encode(self.settings.data) or "",
                 hint = "{\"entity_id\":\"light.living_room\"}",
             }
         },
@@ -82,7 +81,7 @@ end
 ---@return string|nil "Entity ID"
 ---@return string|nil "Domain"
 ---@return string|nil "Service"
----@return number|nil "Data"
+---@return table|nil "Data"
 ---@return boolean "True if all fields are valid, false otherwise"
 function HAActionDialog:validateFields()
     local fields = self.dialog:getFields()
@@ -119,9 +118,7 @@ function HAActionDialog:useSettings()
 
     UIManager:close(self.dialog)
 
-    print("HADashboard: Action added for entity_id: " .. entity_id)
     if self.onActionAddedCallback then
-        print("HADashboard: Calling onActionAddedCallback")
         self.onActionAddedCallback(entity_id, domain, service, data)
     end
 end
