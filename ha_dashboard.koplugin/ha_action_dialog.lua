@@ -1,7 +1,10 @@
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
-local json = require("json")
+local RadioButtonTable = require("ui/widget/radiobuttontable")
+local TextWidget = require("ui/widget/textwidget")
+local Font = require("ui/font")
+local HAUtil = require("ha_util")
 
 local _ = require("gettext")
 
@@ -10,17 +13,22 @@ HAActionDialog.__index = HAActionDialog
 
 ---@class HAActionDialog
 ---@field settings table "Settings for the dialog"
+---@field services string[] "Service names to choose from"
 ---@field dialog any "Dialog instance"
+---@field radio_table any "Service picker, nil when there are no services"
 ---@field onActionAddedCallback function "Callback function when an action is added"
 
 --- Constructor for HAActionDialog.
 ---@param settings table "Settings containing entity_id, domain, service, and data"
+---@param services string[]|nil "Service names for the entity's domain"
 ---@param onActionAddedCallback function "Callback function to be called when an action is added"
 ---@return HAActionDialog "New instance of HAActionDialog"
-function HAActionDialog:new(settings, onActionAddedCallback)
+function HAActionDialog:new(settings, services, onActionAddedCallback)
     local obj = {
         settings = settings or {},
+        services = services or {},
         dialog = nil,
+        radio_table = nil,
         onActionAddedCallback = onActionAddedCallback,
     }
     setmetatable(obj, self)
@@ -37,21 +45,6 @@ function HAActionDialog:createDialog()
                 description = _("Entity ID"),
                 text = self.settings.entity_id or "",
                 hint = "light.living_room, switch.kitchen",
-            },
-            {
-                description = _("Domain"),
-                text = self.settings.domain or "",
-                hint = "light, switch",
-            },
-            {
-                description = _("Service"),
-                text = self.settings.service or "",
-                hint = "turn_on, turn_off, toggle",
-            },
-            {
-                description = _("Data"),
-                text = self.settings.data and json.encode(self.settings.data) or "",
-                hint = "{\"entity_id\":\"light.living_room\"}",
             }
         },
         buttons = {
@@ -73,53 +66,52 @@ function HAActionDialog:createDialog()
         },
     }
 
+    local radio_buttons = {}
+    for _, service in ipairs(self.services) do
+        table.insert(radio_buttons,
+            { { text = service, provider = service, checked = self.settings.service == service } })
+    end
+
+    -- Add label before radio buttons
+    self.dialog:addWidget(TextWidget:new {
+        text = #radio_buttons > 0 and _("Service") or _("No services available for this entity."),
+        width = self.dialog:getAddedWidgetAvailableWidth(),
+        face = Font:getFace("cfont", 20),
+    })
+
+    -- RadioButtonTable crashes on an empty list, so only add it when there is something to pick.
+    if #radio_buttons > 0 then
+        self.radio_table = RadioButtonTable:new {
+            radio_buttons = radio_buttons,
+            width = self.dialog:getAddedWidgetAvailableWidth(),
+            parent = self.dialog,
+        }
+        self.dialog:addWidget(self.radio_table)
+    end
+
     UIManager:show(self.dialog)
     self.dialog:onShowKeyboard()
 end
 
---- Validate the fields in the dialog.
----@return string|nil "Entity ID"
----@return string|nil "Domain"
----@return string|nil "Service"
----@return table|nil "Data"
----@return boolean "True if all fields are valid, false otherwise"
-function HAActionDialog:validateFields()
-    local fields = self.dialog:getFields()
-    local data = nil
-    if fields[1] == "" or fields[2] == "" or fields[3] == "" then
-        local required_msg = InfoMessage:new {
-            text = _("Please fill in all fields."),
-        }
-        UIManager:show(required_msg)
-        return nil, nil, nil, nil, false
-    end
-    if fields[4] ~= "" then
-        local ok, result = pcall(function()
-            return json.decode(fields[4])
-        end)
-
-        if ok then
-            data = result
-        else
-            local required_msg = InfoMessage:new {
-                text = _("Unable to read the data as JSON, please check the data field for errors."),
-            }
-            UIManager:show(required_msg)
-            return nil, nil, nil, nil, false
-        end
-    end
-    return fields[1], fields[2], fields[3], data, true
+--- The service picked in the dialog; the picker falls back to the first one.
+---@return string|nil
+function HAActionDialog:getSelectedService()
+    local button = self.radio_table and self.radio_table.checked_button
+    return button and button.provider
 end
 
---- Use the settings from the dialog to add an action.
+--- Save the action from the dialog, or explain what is missing.
 function HAActionDialog:useSettings()
-    local entity_id, domain, service, data, valid = self:validateFields()
-    if not valid then return end
+    local action, err = HAUtil.buildAction(self.dialog:getFields()[1], self:getSelectedService(), self.settings.data)
+    if not action then
+        UIManager:show(InfoMessage:new { text = err })
+        return
+    end
 
     UIManager:close(self.dialog)
 
     if self.onActionAddedCallback then
-        self.onActionAddedCallback(entity_id, domain, service, data)
+        self.onActionAddedCallback(action.entity_id, action.domain, action.service, action.data)
     end
 end
 

@@ -3,6 +3,7 @@ local ltn12 = require("ltn12")
 local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
+local HAUtil = require("ha_util")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
@@ -138,6 +139,7 @@ function HAClient:getAllStates()
     logger.info("HAClient: Getting all states")
     local status, body = self:_request("GET", "/api/states", true)
     return self:_handle_response(status, body, function(data)
+        logger.info(data)
         local states_by_id = {}
         for _, entity in ipairs(data) do
             if entity.entity_id then
@@ -148,7 +150,28 @@ function HAClient:getAllStates()
     end)
 end
 
---- Call a service in Home Assistant.
+--- Get list of domains and respective services available in Home Assistant.
+---@return table|nil "Returns an array of service objects. Each object contains the domain and which services it contains."
+---@return string|nil "Error message if the request fails"
+function HAClient:getServices()
+    logger.info("HAClient: Getting services")
+    local status, resp_body = self:_request("GET", "/api/services", true)
+    return self:_handle_response(status, resp_body)
+end
+
+--- Gets the sorted service names for one domain (e.g. `toggle`, `turn_on` for `light`).
+---@param domain string|nil "Domain of the entity"
+---@return table|nil "Sorted list of service names, or nil on failure"
+---@return string|nil "Error message if the request fails"
+function HAClient:getServiceNames(domain)
+    local services, err = self:getServices()
+    if not services then
+        return nil, err
+    end
+    return HAUtil.serviceNamesForDomain(services, domain)
+end
+
+--- Calls a service within a specific domain. Will return when the service has been executed.
 ---@param domain string "Domain of the service (e.g., 'light', 'switch')"
 ---@param service string "Service to call (e.g., 'turn_on', 'toggle')"
 ---@param data table "Data to send with the service call, if applicable"

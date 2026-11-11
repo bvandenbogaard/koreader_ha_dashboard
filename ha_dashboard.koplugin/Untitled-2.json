@@ -1,0 +1,48 @@
+{
+    "entity_id": "light.werkamer_led_light",
+    "state": "on",
+    "attributes": {
+        "min_color_temp_kelvin": 2202,
+        "max_color_temp_kelvin": 4000,
+        "min_mireds": 250,
+        "max_mireds": 454,
+        "effect_list": [
+            "off",
+            "colorloop"
+        ],
+        "supported_color_modes": [
+            "color_temp",
+            "xy"
+        ],
+        "effect": "off",
+        "color_mode": "color_temp",
+        "brightness": 254,
+        "color_temp_kelvin": 2801,
+        "color_temp": 357,
+        "hs_color": [
+            28.185,
+            62.588
+        ],
+        "rgb_color": [
+            255,
+            170,
+            95
+        ],
+        "xy_color": [
+            0.516,
+            0.386
+        ],
+        "off_with_transition": false,
+        "off_brightness": null,
+        "friendly_name": "Werkkamer lamp",
+        "supported_features": 44
+    },
+    "last_changed": "2025-07-27T17:12:28.553571+00:00",
+    "last_reported": "2025-07-27T17:12:28.553571+00:00",
+    "last_updated": "2025-07-27T17:12:28.553571+00:00",
+    "context": {
+        "id": "01K16DY8G9KER6Q0CAZ00CD95D",
+        "parent_id": null,
+        "user_id": "75fbc3687e7944e1bfd6692c51d827ce"
+    }
+}

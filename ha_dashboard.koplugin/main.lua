@@ -6,6 +6,8 @@ local HADashboardDialog = require("ha_dashboard_dialog")
 local HASettingsDialog = require("ha_settings_dialog")
 local HAClient = require("ha_client")
 local UIManager = require("ui/uimanager")
+local TileGrid = require("tilegrid")
+local IconWidget = require("ui/widget/iconwidget")
 local logger = require("logger")
 local util = require("util")
 local _ = require("gettext")
@@ -25,6 +27,67 @@ local HADashboard = WidgetContainer:extend {
 --- Add the dashboard to the main menu.
 ---@param menu_items table "Table to add menu items to"
 function HADashboard:addToMainMenu(menu_items)
+    menu_items.ha_dashboard_test = {
+        text = _("Home Assistant Dashboard UI Test"),
+        sorting_hint = "main",
+        callback = function()
+            local tile_grid = TileGrid:new {
+                tiles = {
+                    {
+                        top_text = "File Browser",
+                        bottom_text = "Browse files",
+                        icon = "appbar.filebrowser",
+                        callback = function() print("File Browser tapped") end
+                    },
+                    {
+                        top_text = "Settings",
+                        bottom_text = "Configure app",
+                        icon = "appbar.settings",
+                        callback = function() print("Settings tapped") end
+                    },
+                    {
+                        top_text = "Tools",
+                        bottom_text = "Utilities",
+                        icon = "appbar.tools",
+                        callback = function() print("Tools tapped") end
+                    },
+                    {
+                        top_text = "Search",
+                        bottom_text = "Find content",
+                        icon = "appbar.search",
+                        callback = function() print("Search tapped") end
+                    },
+                    {
+                        top_text = "Navigation",
+                        bottom_text = "Navigate docs",
+                        icon = "appbar.navigation",
+                        callback = function() print("Navigation tapped") end
+                    },
+                    {
+                        top_text = "Typeset",
+                        bottom_text = "Text layout",
+                        icon = "appbar.typeset",
+                        callback = function() print("Typeset tapped") end
+                    },
+                    {
+                        top_text = "Bookmark",
+                        bottom_text = "Save position",
+                        icon = "bookmark",
+                        callback = function() print("Bookmark tapped") end
+                    },
+                    {
+                        top_text = "Info",
+                        bottom_text = "Information",
+                        icon = "notice-info",
+                        callback = function() print("Info tapped") end
+                    },
+                },
+                cols = 2,
+            }
+
+            UIManager:show(tile_grid)
+        end,
+    }
     menu_items.ha_dashboard = {
         text = _("Home Assistant Dashboard"),
         sorting_hint = "main",

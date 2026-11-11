@@ -48,4 +48,68 @@ describe("HAUtil.sortItemsByText", function()
         assert.are.equal(items, result)
         assert.are.same({ { text = "a" }, { text = "b" }, { text = "c" } }, items)
     end)
+
+    it("sorts on another field, such as a tile's top_text", function()
+        local items = { { top_text = "Kitchen" }, { top_text = "Bedroom" }, { top_text = "Hall" } }
+        HAUtil.sortItemsByText(items, "top_text")
+        assert.are.same({ { top_text = "Bedroom" }, { top_text = "Hall" }, { top_text = "Kitchen" } }, items)
+    end)
+
+    it("doesn't crash when an item lacks the field", function()
+        local items = { { top_text = "b" }, {}, { top_text = "a" } }
+        assert.has_no.errors(function() HAUtil.sortItemsByText(items, "top_text") end)
+    end)
+end)
+
+describe("HAUtil.serviceNamesForDomain", function()
+    local services = {
+        { domain = "light", services = { turn_on = {}, toggle = {}, turn_off = {} } },
+        { domain = "switch", services = { toggle = {} } },
+    }
+
+    it("lists the services of one domain, sorted", function()
+        assert.are.same({ "toggle", "turn_off", "turn_on" }, HAUtil.serviceNamesForDomain(services, "light"))
+    end)
+
+    it("returns an empty list for an unknown domain or missing data", function()
+        assert.are.same({}, HAUtil.serviceNamesForDomain(services, "cover"))
+        assert.are.same({}, HAUtil.serviceNamesForDomain(nil, "light"))
+    end)
+end)
+
+describe("HAUtil.buildAction", function()
+    it("takes the domain from the entity ID and targets that entity", function()
+        local action = HAUtil.buildAction(" light.living_room ", "toggle")
+        assert.are.same({
+            entity_id = "light.living_room",
+            domain = "light",
+            service = "toggle",
+            data = { entity_id = "light.living_room" },
+        }, action)
+    end)
+
+    it("keeps saved data but points it at the current entity", function()
+        local saved = { entity_id = "light.old", brightness = 128 }
+        local action = HAUtil.buildAction("light.new", "turn_on", saved)
+        assert.are.same({ entity_id = "light.new", brightness = 128 }, action.data)
+        assert.are.equal("light.old", saved.entity_id)
+    end)
+
+    it("handles domains with an underscore", function()
+        assert.are.equal("input_boolean", HAUtil.buildAction("input_boolean.guest", "toggle").domain)
+    end)
+
+    it("rejects a missing or malformed entity ID", function()
+        for _, id in ipairs({ "", "   ", "living_room", "light." }) do
+            local action, err = HAUtil.buildAction(id, "toggle")
+            assert.is_nil(action)
+            assert.is_string(err)
+        end
+    end)
+
+    it("rejects a missing service", function()
+        local action, err = HAUtil.buildAction("light.kitchen", nil)
+        assert.is_nil(action)
+        assert.is_string(err)
+    end)
 end)

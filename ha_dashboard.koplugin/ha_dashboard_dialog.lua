@@ -1,5 +1,6 @@
 local InfoMessage = require("ui/widget/infomessage")
-local Menu = require("ui/widget/menu")
+---local Menu = require("ui/widget/menu")
+local Menu = require("tilemenu")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
@@ -8,6 +9,8 @@ local HAEntitySelectionDialog = require("ha_entity_selection_dialog")
 local HAUtil = require("ha_util")
 local _ = require("gettext")
 local T = require("ffi/util").template
+local logger = require("logger")
+local domain_icons = require("domain_icons")
 
 local HADashboardDialog = {}
 HADashboardDialog.__index = HADashboardDialog
@@ -172,7 +175,7 @@ function HADashboardDialog:_updateStates(entity_states)
 
     local item_table = self:_buildEntityItems(entity_states)
 
-    self.dialog.item_table = item_table
+    self.dialog.tiles = item_table
     self.dialog:updateItems()
     UIManager:setDirty(self.dialog, "ui")
 end
@@ -194,11 +197,29 @@ function HADashboardDialog:_buildEntityItems(entity_states)
     end
 
     for _, entity in pairs(entity_states) do
+        local state = entity.state or "unknown"
+        local unit = entity.attributes and entity.attributes.unit_of_measurement or ""
+        local sep = (unit ~= "" and state ~= "unknown" and state ~= "unavailable") and " " or ""
+
+        if sep ~= "" and unit ~= "" then
+            state = _(state)
+        end
+
+        local icon = "appbar.settings"
+        local entity_settings = findById(self.main.settings.data.entities, entity.entity_id)
+        
+        if entity.attributes and entity.attributes.icon then
+            icon = entity.attributes.icon:gsub("mdi:", "mdi/")
+        elseif entity_settings and entity_settings.action and entity_settings.action.domain and domain_icons[entity_settings.action.domain] then
+            icon = domain_icons[entity_settings.action.domain]:gsub("mdi:", "mdi/")
+        end
+
         table.insert(item_table, {
-            text = HAUtil.formatEntityText(entity),
+            icon = icon,
+            top_text = entity.attributes and entity.attributes.friendly_name or entity.entity_id,
+            bottom_text = string.format("%s%s%s", state, sep, unit),
             callback = function()
                 coroutine.wrap(function()
-                    local entity_settings = findById(self.main.settings.data.entities, entity.entity_id)
                     if entity_settings and entity_settings.action and entity_settings.action.domain and entity_settings.action.service then
                         local service_response = self.main.client:callService(
                             entity_settings.action.domain,
@@ -219,19 +240,23 @@ function HADashboardDialog:_buildEntityItems(entity_states)
                 end)()
             end,
             hold_callback = function()
-                local entity_settings = findById(self.main.settings.data.entities, entity.entity_id) or {}
-                local action = entity_settings.action or {}
+                local action = entity_settings and entity_settings.action or {}
+                local domain = action.domain or entity.entity_id:match("^([^.]+)%.")
+                local services, err = self.main.client:getServiceNames(domain)
+                if not services then
+                    logger.err("Failed to get services: " .. tostring(err))
+                end
                 HAActionDialog:new({
                     entity_id = entity.entity_id,
-                    domain = action.domain,
+                    domain = domain,
                     service = action.service,
                     data = action.data,
-                }, self.onActionAddedCallback)
+                }, services, self.onActionAddedCallback)
             end,
         })
     end
 
-    return HAUtil.sortItemsByText(item_table)
+    return HAUtil.sortItemsByText(item_table, "top_text")
 end
 
 return HADashboardDialog

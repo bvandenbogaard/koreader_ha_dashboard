@@ -7,6 +7,7 @@ local HAActionDialog = require("ha_action_dialog")
 local HAUtil = require("ha_util")
 local _ = require("gettext")
 local T = require("ffi/util").template
+local logger = require("logger")
 
 local HAEntitySelectionDialog = {}
 HAEntitySelectionDialog.__index = HAEntitySelectionDialog
@@ -88,6 +89,33 @@ function HAEntitySelectionDialog:_renderUI(entity_states)
     UIManager:show(self.menu_container)
 end
 
+function HAEntitySelectionDialog:_getDefaultServiceForDomain(domain)
+    local services, err = self.main.client:getServices()
+    if not services then
+        logger.err("Failed to get services: " .. tostring(err))
+        return {}
+    end
+
+    for _, service in ipairs(services) do
+        if (service.domain and service.domain == domain and service.services) then
+            for service_name, _ in pairs(service.services) do
+                return service_name
+            end
+        end
+    end
+
+    return ""
+end
+
+function HAEntitySelectionDialog:_getAvailableServicesForDomain(domain)
+    local names, err = self.main.client:getServiceNames(domain)
+    if not names then
+        logger.err("Failed to get services: " .. tostring(err))
+        return {}
+    end
+    return names
+end
+
 --- Build the items for the entity selection dialog.
 ---@private
 ---@param entity_states table "Table containing entity states"
@@ -99,12 +127,13 @@ function HAEntitySelectionDialog:_buildEntityItems(entity_states)
         table.insert(item_table, {
             text = HAUtil.formatEntityText(entity),
             callback = function()
+                local domain = entity.entity_id:match("^([^.]+)%.")
+                local services = self:_getAvailableServicesForDomain(domain)
+
                 HAActionDialog:new({
                     entity_id = entity.entity_id,
-                    domain = entity.entity_id:match("^(%w+)%."),
-                    service = "toggle",
-                    data = { entity_id = entity.entity_id },
-                }, self.onActionAddedCallback)
+                    domain = domain,
+                }, services, self.onActionAddedCallback)
             end,
         })
     end
