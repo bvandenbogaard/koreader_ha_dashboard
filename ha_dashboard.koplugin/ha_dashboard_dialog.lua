@@ -1,6 +1,5 @@
 local InfoMessage = require("ui/widget/infomessage")
----local Menu = require("ui/widget/menu")
-local Menu = require("tilemenu")
+local TileGridMenu = require("tilemenu")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
@@ -10,7 +9,6 @@ local HAUtil = require("ha_util")
 local _ = require("gettext")
 local T = require("ffi/util").template
 local logger = require("logger")
-local domain_icons = require("domain_icons")
 
 local HADashboardDialog = {}
 HADashboardDialog.__index = HADashboardDialog
@@ -81,11 +79,9 @@ function HADashboardDialog:createDialog()
         dimen = Screen:getSize(),
     }
 
-    self.dialog = Menu:new {
+    self.dialog = TileGridMenu:new {
         title = _("Home Assistant dashboard"),
-        item_table = {},
         show_parent = self.menu_container,
-        is_borderless = true,
         title_bar_left_icon = "plus",
         onLeftButtonTap = function()
             HAEntitySelectionDialog:new(self.main, self.onActionAddedCallback)
@@ -173,90 +169,84 @@ function HADashboardDialog:_updateStates(entity_states)
         return
     end
 
-    local item_table = self:_buildEntityItems(entity_states)
-
-    self.dialog.tiles = item_table
-    self.dialog:updateItems()
-    UIManager:setDirty(self.dialog, "ui")
+    self.dialog:setTiles(self:_buildEntityItems(entity_states))
 end
 
---- Build the items for the entity dialog.
+--- The saved settings of a dashboard entity, if any.
 ---@private
----@param entity_states table "Table containing entity states"
----@return table "Table of items for the entity dialog"
-function HADashboardDialog:_buildEntityItems(entity_states)
-    local item_table = {}
+---@param entity_id string
+---@return table|nil "{ id = ..., action = { domain, service, data } }"
+function HADashboardDialog:_findEntitySettings(entity_id)
+    for _, entry in ipairs(self.main.settings.data.entities or {}) do
+        if entry.id == entity_id then
+            return entry
+        end
+    end
+end
 
-    local function findById(t, id)
-        for _, v in ipairs(t) do
-            if v.id == id then
-                return v
+--- Call a tile's saved service and show the states Home Assistant sends back.
+---@private
+---@param action table "{ domain, service, data }"
+---@param entity_states table "Entity states indexed by entity ID; updated in place"
+function HADashboardDialog:_runAction(action, entity_states)
+    coroutine.wrap(function()
+        local changed = self.main.client:callService(action.domain, action.service, action.data)
+        if type(changed) == "table" then
+            for _, state in ipairs(changed) do
+                if state.entity_id then
+                    entity_states[state.entity_id] = state
+                end
             end
         end
-        return nil
+        self:_updateStates(entity_states)
+    end)()
+end
+
+--- Open the action dialog to change which service a tile calls.
+---@private
+---@param entity_id string
+---@param action table "Saved action, may be empty"
+function HADashboardDialog:_editAction(entity_id, action)
+    local domain = action.domain or HAUtil.domainOf(entity_id)
+    local services, err = self.main.client:getServiceNames(domain)
+    if not services then
+        logger.err("HADashboard: failed to get services:", err)
     end
+    HAActionDialog:new({
+        entity_id = entity_id,
+        domain = domain,
+        service = action.service,
+        data = action.data,
+    }, services, self.onActionAddedCallback)
+end
+
+--- Build the tiles for the dashboard, sorted by name.
+---@private
+---@param entity_states table "Entity states indexed by entity ID"
+---@return table "List of tiles for TileGridMenu"
+function HADashboardDialog:_buildEntityItems(entity_states)
+    local tiles = {}
 
     for _, entity in pairs(entity_states) do
-        local state = entity.state or "unknown"
-        local unit = entity.attributes and entity.attributes.unit_of_measurement or ""
-        local sep = (unit ~= "" and state ~= "unknown" and state ~= "unavailable") and " " or ""
+        local entity_settings = self:_findEntitySettings(entity.entity_id)
+        local action = entity_settings and entity_settings.action or {}
 
-        if sep ~= "" and unit ~= "" then
-            state = _(state)
-        end
-
-        local icon = "appbar.settings"
-        local entity_settings = findById(self.main.settings.data.entities, entity.entity_id)
-        
-        if entity.attributes and entity.attributes.icon then
-            icon = entity.attributes.icon:gsub("mdi:", "mdi/")
-        elseif entity_settings and entity_settings.action and entity_settings.action.domain and domain_icons[entity_settings.action.domain] then
-            icon = domain_icons[entity_settings.action.domain]:gsub("mdi:", "mdi/")
-        end
-
-        table.insert(item_table, {
-            icon = icon,
-            top_text = entity.attributes and entity.attributes.friendly_name or entity.entity_id,
-            bottom_text = string.format("%s%s%s", state, sep, unit),
+        table.insert(tiles, {
+            icon = HAUtil.entityIcon(entity, action.domain),
+            top_text = HAUtil.entityName(entity),
+            bottom_text = HAUtil.formatState(entity),
             callback = function()
-                coroutine.wrap(function()
-                    if entity_settings and entity_settings.action and entity_settings.action.domain and entity_settings.action.service then
-                        local service_response = self.main.client:callService(
-                            entity_settings.action.domain,
-                            entity_settings.action.service,
-                            entity_settings.action.data
-                        )
-
-                        if type(service_response) == "table" then
-                            for _, resp in ipairs(service_response) do
-                                if resp.entity_id then
-                                    entity_states[resp.entity_id] = resp
-                                end
-                            end
-                        end
-
-                        self:_updateStates(entity_states)
-                    end
-                end)()
+                if action.domain and action.service then
+                    self:_runAction(action, entity_states)
+                end
             end,
             hold_callback = function()
-                local action = entity_settings and entity_settings.action or {}
-                local domain = action.domain or entity.entity_id:match("^([^.]+)%.")
-                local services, err = self.main.client:getServiceNames(domain)
-                if not services then
-                    logger.err("Failed to get services: " .. tostring(err))
-                end
-                HAActionDialog:new({
-                    entity_id = entity.entity_id,
-                    domain = domain,
-                    service = action.service,
-                    data = action.data,
-                }, services, self.onActionAddedCallback)
+                self:_editAction(entity.entity_id, action)
             end,
         })
     end
 
-    return HAUtil.sortItemsByText(item_table, "top_text")
+    return HAUtil.sortItemsByText(tiles, "top_text")
 end
 
 return HADashboardDialog

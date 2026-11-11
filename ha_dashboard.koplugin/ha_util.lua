@@ -1,20 +1,58 @@
+local domain_icons = require("domain_icons")
 local _ = require("gettext")
 
 --- Small helpers shared by the dashboard dialogs.
 local HAUtil = {}
 
---- Format an entity state for display, e.g. "Living room (on)" or "Outside (12.5 °C)".
+-- Shown for entities without an icon of their own or a known domain.
+HAUtil.DEFAULT_ICON = "appbar.settings"
+
+--- The domain part of an entity ID, e.g. "binary_sensor" for "binary_sensor.door".
+---@param entity_id string|nil
+---@return string|nil
+function HAUtil.domainOf(entity_id)
+    return entity_id and entity_id:match("^([^.%s]+)%.[^.%s]+$")
+end
+
+--- An entity's display name: its friendly name, or else its ID.
 ---@param entity table "Entity state object from the Home Assistant API"
----@return string "Formatted entity text"
-function HAUtil.formatEntityText(entity)
-    local name = entity.attributes and entity.attributes.friendly_name or entity.entity_id
+---@return string
+function HAUtil.entityName(entity)
+    return entity.attributes and entity.attributes.friendly_name or entity.entity_id
+end
+
+--- An entity's state with its unit, e.g. "on" or "12.5 °C".
+---@param entity table "Entity state object from the Home Assistant API"
+---@return string
+function HAUtil.formatState(entity)
     local state = entity.state or _("unknown")
     local unit = entity.attributes and entity.attributes.unit_of_measurement
     -- A unit only makes sense next to an actual value.
     if unit and unit ~= "" and entity.state ~= nil and state ~= "unknown" and state ~= "unavailable" then
-        return string.format("%s (%s %s)", name, state, unit)
+        return state .. " " .. unit
     end
-    return string.format("%s (%s)", name, state)
+    return state
+end
+
+--- Format an entity state for display, e.g. "Living room (on)" or "Outside (12.5 °C)".
+---@param entity table "Entity state object from the Home Assistant API"
+---@return string "Formatted entity text"
+function HAUtil.formatEntityText(entity)
+    return string.format("%s (%s)", HAUtil.entityName(entity), HAUtil.formatState(entity))
+end
+
+--- The icon name for an entity's tile: its own MDI icon, else its domain's, else a default.
+--- MDI icons ("mdi:lightbulb") map to the plugin's icon files ("mdi/lightbulb").
+---@param entity table "Entity state object from the Home Assistant API"
+---@param domain string|nil "Domain to use instead of the one in the entity ID"
+---@return string
+function HAUtil.entityIcon(entity, domain)
+    local icon = entity.attributes and entity.attributes.icon
+        or domain_icons[domain or HAUtil.domainOf(entity.entity_id) or ""]
+    if not icon then
+        return HAUtil.DEFAULT_ICON
+    end
+    return (icon:gsub("^mdi:", "mdi/"))
 end
 
 --- Sort menu items alphabetically by a text field, in place.
@@ -55,7 +93,7 @@ end
 ---@return string|nil "Why the input is invalid"
 function HAUtil.buildAction(entity_id, service, data)
     entity_id = entity_id and entity_id:match("^%s*(.-)%s*$") or ""
-    local domain = entity_id:match("^([^.%s]+)%.[^.%s]+$")
+    local domain = HAUtil.domainOf(entity_id)
     if not domain then
         return nil, _("Please enter an entity ID such as light.living_room.")
     end

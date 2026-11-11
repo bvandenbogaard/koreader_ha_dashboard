@@ -1,103 +1,104 @@
--- Required imports
+--[[
+Grid of IconTextButton tiles, filled row by row, left-aligned.
+Used by TileGridMenu for one page of tiles.
+]]
+
 local Blitbuffer = require("ffi/blitbuffer")
-local VerticalSpan = require("ui/widget/verticalspan")
-local Device = require("device")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
-local Size = require("ui/size")
-local InputContainer = require("ui/widget/container/inputcontainer")
-local Screen = Device.screen
-local VerticalGroup = require("ui/widget/verticalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
 local IconTextButton = require("icontextbutton")
+local InputContainer = require("ui/widget/container/inputcontainer")
 local LeftContainer = require("ui/widget/container/leftcontainer")
+local Screen = require("device").screen
+local Size = require("ui/size")
+local VerticalGroup = require("ui/widget/verticalgroup")
+local VerticalSpan = require("ui/widget/verticalspan")
 
+-- Tiles never get narrower than this, so they stay easy to tap.
+local MIN_TILE_WIDTH = Screen:scaleBySize(100)
+
+---@class TileGrid
 local TileGrid = InputContainer:extend {
-    title = "My Tile Grid",
-    tiles = {},
+    tiles = nil, -- list of { icon, top_text, bottom_text, callback, hold_callback }
     cols = 2,
+    width = nil, -- defaults to the screen width
 }
 
 function TileGrid:init()
-    self.dimen = Geom:new {
-        w = Screen:getWidth(),
-        h = Screen:getHeight(),
-    }
-
+    self.tiles = self.tiles or {}
     self:buildGrid()
 end
 
--- KOReader native button sizing calculation
-function TileGrid:calculateOptimalButtonSize(available_width, num_buttons, spacing)
-    -- Minimum touch target size (ButtonTable pattern)
-    local min_width = Screen:scaleBySize(100)
-    local total_spacing = spacing * (num_buttons - 1)
-    local calculated_width = math.floor((available_width - total_spacing) / num_buttons)
+--- Replace the tiles and rebuild the grid.
+---@param tiles table
+function TileGrid:setTiles(tiles)
+    self.tiles = tiles or {}
+    self:buildGrid()
+end
 
-    return math.max(min_width, calculated_width)
+--- Width of one tile so `cols` tiles and their spacing fill the available width.
+local function tileWidth(available_width, cols, spacing)
+    local width = math.floor((available_width - spacing * (cols - 1)) / cols)
+    return math.max(MIN_TILE_WIDTH, width)
 end
 
 function TileGrid:buildGrid()
-    local vertical_group = VerticalGroup:new {}
-    local current_row = HorizontalGroup:new {}
-
-    -- Calculate dimensions with margins handled by FrameContainer
-    local grid_margin = Size.padding.default
-    local grid_spacing = Size.padding.small
-    local available_width = self.dimen.w - 2 * grid_margin
-
-    -- Use KOReader native calculation for button width
-    local button_width = self:calculateOptimalButtonSize(available_width, self.cols, grid_spacing)
-
-    for i, tile in ipairs(self.tiles) do
-        local button = IconTextButton:new {
-            top_text = tile.top_text,
-            bottom_text = tile.bottom_text,
-            icon = tile.icon,
-            callback = tile.callback,
-            width = button_width,
-            show_parent = self,
-        }
-
-        table.insert(current_row, button)
-
-        if i % self.cols == 0 then
-            -- Wrap row in LeftContainer for left alignment
-            local row_container = LeftContainer:new {
-                dimen = Geom:new {
-                    w = current_row:getSize().w + 2,--self.dimen.w - 2 * grid_margin,
-                    h = current_row:getSize().h
-                },
-                current_row
-            }
-            table.insert(vertical_group, row_container)
-            table.insert(vertical_group, VerticalSpan:new { width = grid_spacing })
-            current_row = HorizontalGroup:new {}
-        end
+    if self[1] then
+        self[1]:free()
     end
 
-    -- Add any remaining tiles
-    if #current_row > 0 then
-        -- Wrap final row in LeftContainer for left alignment
-        local row_container = LeftContainer:new {
-            dimen = Geom:new {
-                w = self.dimen.w - 2 * grid_margin,
-                h = current_row:getSize().h
-            },
-            current_row
-        }
-        table.insert(vertical_group, row_container)
+    local width = self.width or Screen:getWidth()
+    -- Same gap around the grid, between tiles and between rows.
+    local margin = Size.padding.large
+    local spacing = Size.padding.large
+    local tile_width = tileWidth(width - 2 * margin, self.cols, spacing)
+
+    local rows = VerticalGroup:new {}
+    local row = HorizontalGroup:new {}
+
+    local function addRow()
+        if #rows > 0 then
+            table.insert(rows, VerticalSpan:new { width = spacing })
+        end
+        local size = row:getSize()
+        table.insert(rows, LeftContainer:new {
+            dimen = Geom:new { w = size.w, h = size.h },
+            row,
+        })
+        row = HorizontalGroup:new {}
+    end
+
+    for i, tile in ipairs(self.tiles) do
+        if #row > 0 then
+            table.insert(row, HorizontalSpan:new { width = spacing })
+        end
+        table.insert(row, IconTextButton:new {
+            icon = tile.icon,
+            top_text = tile.top_text,
+            bottom_text = tile.bottom_text,
+            callback = tile.callback,
+            hold_callback = tile.hold_callback,
+            width = tile_width,
+            show_parent = self.show_parent,
+        })
+        if i % self.cols == 0 then
+            addRow()
+        end
+    end
+    if #row > 0 then
+        addRow()
     end
 
     self[1] = FrameContainer:new {
-        width = self.dimen.w,
-        height = self.dimen.h,
+        width = width,
         background = Blitbuffer.COLOR_WHITE,
-        bordersize = 0, -- Remove the border
-        padding = grid_margin,
-        vertical_group,
+        bordersize = 0,
+        padding = margin,
+        rows,
     }
+    self.dimen = self[1]:getSize()
 end
 
--- Return the TileGrid class for module loading
 return TileGrid

@@ -1,6 +1,7 @@
 local stub = require("luassert.stub")
 
-_G.UIManager = { close = function() end, show = function() end }
+local UIManager = { close = function() end, show = function() end }
+_G.UIManager = UIManager
 _G.InputDialog = function() return { init = function() end } end
 
 local DashboardDialog = require("dialogs.HADashboardDashboardDialog")

@@ -1,5 +1,3 @@
-local stub = require("luassert.stub")
-
 _G.UIManager = { close = function() end }
 _G.InputDialog = function() return { init = function() end } end
 

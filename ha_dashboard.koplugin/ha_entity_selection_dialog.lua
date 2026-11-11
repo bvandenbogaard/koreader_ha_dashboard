@@ -89,31 +89,25 @@ function HAEntitySelectionDialog:_renderUI(entity_states)
     UIManager:show(self.menu_container)
 end
 
-function HAEntitySelectionDialog:_getDefaultServiceForDomain(domain)
-    local services, err = self.main.client:getServices()
-    if not services then
-        logger.err("Failed to get services: " .. tostring(err))
-        return {}
-    end
-
-    for _, service in ipairs(services) do
-        if (service.domain and service.domain == domain and service.services) then
-            for service_name, _ in pairs(service.services) do
-                return service_name
-            end
-        end
-    end
-
-    return ""
-end
-
+--- The sorted service names for a domain; empty when they can't be loaded.
+---@private
+---@param domain string|nil
+---@return string[]
 function HAEntitySelectionDialog:_getAvailableServicesForDomain(domain)
     local names, err = self.main.client:getServiceNames(domain)
     if not names then
-        logger.err("Failed to get services: " .. tostring(err))
+        logger.err("HADashboard: failed to get services:", err)
         return {}
     end
     return names
+end
+
+--- The first service for a domain (alphabetically), or "" when there is none.
+---@private
+---@param domain string|nil
+---@return string
+function HAEntitySelectionDialog:_getDefaultServiceForDomain(domain)
+    return self:_getAvailableServicesForDomain(domain)[1] or ""
 end
 
 --- Build the items for the entity selection dialog.
@@ -127,7 +121,7 @@ function HAEntitySelectionDialog:_buildEntityItems(entity_states)
         table.insert(item_table, {
             text = HAUtil.formatEntityText(entity),
             callback = function()
-                local domain = entity.entity_id:match("^([^.]+)%.")
+                local domain = HAUtil.domainOf(entity.entity_id)
                 local services = self:_getAvailableServicesForDomain(domain)
 
                 HAActionDialog:new({

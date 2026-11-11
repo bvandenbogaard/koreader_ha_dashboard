@@ -113,3 +113,48 @@ describe("HAUtil.buildAction", function()
         assert.is_string(err)
     end)
 end)
+
+describe("HAUtil.domainOf", function()
+    it("returns the part before the dot", function()
+        assert.are.equal("light", HAUtil.domainOf("light.kitchen"))
+        assert.are.equal("binary_sensor", HAUtil.domainOf("binary_sensor.back_door"))
+    end)
+
+    it("returns nil for anything that isn't an entity ID", function()
+        for _, id in ipairs({ "", "kitchen", "light.", ".kitchen", "a.b.c" }) do
+            assert.is_nil(HAUtil.domainOf(id))
+        end
+        assert.is_nil(HAUtil.domainOf(nil))
+    end)
+end)
+
+describe("HAUtil.formatState", function()
+    it("adds the unit to a value", function()
+        assert.are.equal("12.5 °C", HAUtil.formatState({
+            state = "12.5", attributes = { unit_of_measurement = "°C" },
+        }))
+    end)
+
+    it("leaves the unit out without a real value", function()
+        assert.are.equal("unavailable", HAUtil.formatState({
+            state = "unavailable", attributes = { unit_of_measurement = "°C" },
+        }))
+        assert.are.equal("unknown", HAUtil.formatState({ attributes = { unit_of_measurement = "°C" } }))
+    end)
+end)
+
+describe("HAUtil.entityIcon", function()
+    it("prefers the entity's own MDI icon", function()
+        local entity = { entity_id = "light.desk", attributes = { icon = "mdi:desk-lamp" } }
+        assert.are.equal("mdi/desk-lamp", HAUtil.entityIcon(entity))
+    end)
+
+    it("falls back to the domain's icon, from the action or the entity ID", function()
+        assert.are.equal("mdi/robot", HAUtil.entityIcon({ entity_id = "automation.door" }))
+        assert.are.equal("mdi/robot", HAUtil.entityIcon({ entity_id = "x.door" }, "automation"))
+    end)
+
+    it("uses the default icon for an unknown domain", function()
+        assert.are.equal(HAUtil.DEFAULT_ICON, HAUtil.entityIcon({ entity_id = "nope.thing" }))
+    end)
+end)

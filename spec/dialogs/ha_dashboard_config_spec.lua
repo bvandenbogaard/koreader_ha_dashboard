@@ -1,7 +1,8 @@
 local stub = require("luassert.stub")
 
 -- Minimal KOReader stubs
-_G.UIManager = { close = function() end }
+local UIManager = { close = function() end }
+_G.UIManager = UIManager
 _G.InputDialog = function() return { init = function() end } end
 
 local ConfigDialog = require("dialogs.HADashboardConfigDialog")
