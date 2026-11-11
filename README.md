@@ -64,9 +64,22 @@ If you also can't access Home Assistant from your web browser, make sure you are
 When your device enters sleep, Wi-Fi is switched off. If you want to automatically restore the connection when you wake-up the device, you have to enable the "Restore Wi-Fi connection on resume" option in the network settings. The dashboard will show a warning when the network is disconnected. The warning will automatically disappear once the connection is restored.
 
 ## Development
-You can test the plugin on a computer with the Linux version of KOReader, for example in WSL2 on Windows (install the KOReader `.deb` package inside your distro; WSLg shows the window).
+You can test the plugin on a computer with the Linux desktop version of KOReader. [`scripts/koreader-wsl.sh`](scripts/koreader-wsl.sh) symlinks this checkout's `ha_dashboard.koplugin` into KOReader's user plugin folder (`~/.config/koreader/plugins`), so your edits are picked up after restarting KOReader. Despite its name, the script works the same on Linux and in WSL2.
 
-[`scripts/koreader-wsl.sh`](scripts/koreader-wsl.sh) symlinks this checkout's `ha_dashboard.koplugin` into KOReader's user plugin folder (`~/.config/koreader/plugins`), so your edits are picked up after restarting KOReader. Run it from the repository root:
+Most of the plugin's log messages are at debug level. To see them, start KOReader with debug logging from `/usr/lib/koreader`: `./reader.lua -d ~`.
+
+### Linux
+Install the KOReader `.deb` package from the [KOReader releases](https://github.com/koreader/koreader/releases), then run the script from the repository root:
+
+```bash
+bash scripts/koreader-wsl.sh          # syntax-check, link the plugin and start KOReader
+bash scripts/koreader-wsl.sh check    # only syntax-check the Lua files
+bash scripts/koreader-wsl.sh link     # only (re)create the symlink
+bash scripts/koreader-wsl.sh unlink   # remove the symlink
+```
+
+### Windows (WSL2)
+Install the KOReader `.deb` package inside your WSL2 distro (for example Ubuntu); WSLg shows the KOReader window on your Windows desktop. Run the script from the repository root, either from PowerShell with a `wsl` prefix or from the distro's own terminal (where the repository is under `/mnt/<drive>/...`):
 
 ```bash
 wsl bash scripts/koreader-wsl.sh          # syntax-check, link the plugin and start KOReader
@@ -75,9 +88,20 @@ wsl bash scripts/koreader-wsl.sh link     # only (re)create the symlink
 wsl bash scripts/koreader-wsl.sh unlink   # remove the symlink
 ```
 
-Drop the `wsl` prefix when you're already in a Linux shell. Most of the plugin's log messages are at debug level; to see them, start KOReader with debug logging from `/usr/lib/koreader`: `./reader.lua -d ~`.
+The symlink points at the checkout you ran the script from, so run `link` again after moving or re-cloning the repository.
 
-Lint the code with [luacheck](https://github.com/lunarmodules/luacheck) and run the unit tests in `spec/` with [busted](https://lunarmodules.github.io/busted/), from the repository root. CI runs the same steps on every push and pull request (see [`.github/workflows/lua-ci.yml`](.github/workflows/lua-ci.yml)).
+If KOReader only shows up as a taskbar icon without a visible window (the window title may start with `[WARN:COPY MODE]`), WSLg's graphics sharing is broken. Update and restart WSL from PowerShell, then try again:
+
+```bash
+wsl --update
+```
+
+```bash
+wsl --shutdown
+```
+
+### Lint and tests
+Lint the code with [luacheck](https://github.com/lunarmodules/luacheck) and run the unit tests in `spec/` with [busted](https://lunarmodules.github.io/busted/), from the repository root (on Windows, inside WSL, or prefix each command with `wsl`). CI runs the same steps on every push and pull request (see [`.github/workflows/lua-ci.yml`](.github/workflows/lua-ci.yml)).
 
 ```bash
 luacheck .
