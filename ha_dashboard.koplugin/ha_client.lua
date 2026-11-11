@@ -2,7 +2,12 @@ local http = require("socket.http")
 local ltn12 = require("ltn12")
 local json = require("json")
 local logger = require("logger")
+local socketutil = require("socketutil")
 local _ = require("gettext")
+
+-- Keep requests short so an unreachable Home Assistant doesn't freeze the UI.
+local BLOCK_TIMEOUT = 5   -- seconds without receiving any data
+local TOTAL_TIMEOUT = 20  -- seconds for the whole request
 
 local HAClient = {}
 HAClient.__index = HAClient
@@ -56,7 +61,15 @@ function HAClient:_request(method, path, useToken, body)
         params.source = ltn12.source.string(body)
     end
 
-    local _, status = http.request(params)
+    socketutil:set_timeout(BLOCK_TIMEOUT, TOTAL_TIMEOUT)
+    local ok, result, status = pcall(http.request, params)
+    socketutil:reset_timeout()
+
+    if not ok then
+        -- http.request raised an error; pcall puts the message in `result`
+        return tostring(result), ""
+    end
+    -- On a connection failure http.request returns nil plus an error string (e.g. "timeout")
     return status, table.concat(response)
 end
 
@@ -85,6 +98,9 @@ function HAClient:_handle_response(status, body, success_callback)
     elseif status == 404 then
         logger.err("HAClient: API not found, check your URL")
         return nil, _("API not found, check your URL")
+    elseif type(status) ~= "number" then
+        logger.err("HAClient: Connection failed: " .. tostring(status))
+        return nil, string.format(_("Connection failed: %s"), tostring(status))
     else
         logger.err("HAClient: Request failed with status " .. tostring(status))
         return nil, _("Request failed with status " .. tostring(status))

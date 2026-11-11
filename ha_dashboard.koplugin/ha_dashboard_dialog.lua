@@ -27,23 +27,37 @@ function HADashboardDialog:new(main, onActionAddedCallback)
         pollerInterval = 30, -- Poll every 30 seconds
         onActionAddedCallback = onActionAddedCallback,
         networkWarning = nil,
+        errorMessage = nil,
     }
     setmetatable(obj, self)
     obj:createDialog()
     return obj
 end
 
-function HADashboardDialog:onNetworkConnected()
+--- Close the network warning popup, if shown.
+---@private
+function HADashboardDialog:_closeNetworkWarning()
     if self.networkWarning then
         UIManager:close(self.networkWarning)
         self.networkWarning = nil
     end
 end
 
-function HADashboardDialog:onNetworkDisconnected()
-    if self.networkWarning then
-        UIManager:close(self.networkWarning)
+--- Close the "offline" error popup, if shown.
+---@private
+function HADashboardDialog:_closeErrorMessage()
+    if self.errorMessage then
+        UIManager:close(self.errorMessage)
+        self.errorMessage = nil
     end
+end
+
+function HADashboardDialog:onNetworkConnected()
+    self:_closeNetworkWarning()
+end
+
+function HADashboardDialog:onNetworkDisconnected()
+    self:_closeNetworkWarning()
 
     self.networkWarning = InfoMessage:new {
         text = _("HA Dashboard offline: network disconnected, please check your connection."),
@@ -72,7 +86,13 @@ function HADashboardDialog:createDialog()
             if self.pollerFunctionObject then
                 UIManager:unschedule(self.pollerFunctionObject)
             end
+            self:_closeNetworkWarning()
+            self:_closeErrorMessage()
             UIManager:close(self.menu_container)
+            -- Stop receiving network events once the dashboard is gone.
+            if self.main.dashboard_dialog == self then
+                self.main.dashboard_dialog = nil
+            end
         end,
     }
 
@@ -99,13 +119,19 @@ end
 function HADashboardDialog:_refreshStates()
     local all_states, err = self.main.client:getAllStates()
 
+    -- Replace any previous error popup instead of stacking a new one every poll.
+    self:_closeErrorMessage()
+
     if all_states == nil then
-        local error_msg = InfoMessage:new {
+        self.errorMessage = InfoMessage:new {
             text = string.format(_("HA Dashboard offline: %s"), err or _("unknown error")),
             timeout = self.pollerInterval,
-            icon = "notice-warning"
+            icon = "notice-warning",
+            dismiss_callback = function()
+                self.errorMessage = nil
+            end,
         }
-        UIManager:show(error_msg)
+        UIManager:show(self.errorMessage)
     else
         local filtered = self:_filterStates(all_states)
         self:_updateStates(filtered)
@@ -194,11 +220,13 @@ function HADashboardDialog:_buildEntityItems(entity_states)
                 end)()
             end,
             hold_callback = function()
+                local entity_settings = findById(self.main.settings.data.entities, entity.entity_id) or {}
+                local action = entity_settings.action or {}
                 HAActionDialog:new({
-                    entity_id = entity.id,
-                    domain = entity.action.domain,
-                    service = entity.action.service,
-                    data = entity.action.data,
+                    entity_id = entity.entity_id,
+                    domain = action.domain,
+                    service = action.service,
+                    data = action.data,
                 }, self.onActionAddedCallback)
             end,
         })

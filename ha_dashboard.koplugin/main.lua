@@ -42,9 +42,7 @@ end
 
 --- Initialize the HADashboard plugin.
 function HADashboard:init()
-    logger:setLevel(logger.levels.info) --  Set logger level to info for detailed output
-
-    self.loadSettings(self)
+    self:loadSettings()
     self.ui.menu:registerToMainMenu(self)
 
     self.client = HAClient:new {
@@ -76,7 +74,10 @@ function HADashboard:loadSettings()
         logger.dbg("HADashboard: Settings file found, using existing settings")
     end
 
-    logger.dbg("HADashboard: Using Home Assistant base url " .. self.settings.data.base_url)
+    -- A hand-written config file may omit keys; make sure the ones we rely on exist.
+    self.settings.data.entities = self.settings.data.entities or {}
+
+    logger.dbg("HADashboard: Using Home Assistant base url " .. tostring(self.settings.data.base_url))
 end
 
 --- Flush the settings to the file if they have been updated.
@@ -88,8 +89,8 @@ function HADashboard:onFlushSettings()
     end
 end
 
-function HADashboard:onSettingsUpdated()
-    logger.dbg("HADashboard: Settings updated")
+--- Persist the current settings and rebuild the client so new URL/token take effect.
+function HADashboard:applySettings()
     self.updated = true
     self:onFlushSettings()
 
@@ -97,6 +98,8 @@ function HADashboard:onSettingsUpdated()
         base_url = self.settings.data.base_url,
         token = self.settings.data.token,
     }
+
+    logger.info("HADashboard: Settings updated")
 end
 
 function HADashboard:onNetworkConnected()
@@ -120,26 +123,37 @@ function HADashboard:open(settings)
         self.settings.data.base_url = base_url
         self.settings.data.settings_are_valid = settings_are_valid
         self.settings.data.token = token
-        self.updated = true
-        self:onFlushSettings()
-
-        logger.info("HADashboard: Settings updated")
+        self:applySettings()
     end
 
     local function onActionAdded(entity_id, domain, service, data)
-        print("HADashboard: Action added for entity_id: " .. entity_id)
-        table.insert(self.settings.data.entities, {
+        local entities = self.settings.data.entities
+        local new_entry = {
             id = entity_id,
             action = {
                 domain = domain,
                 service = service,
                 data = data,
             }
-        })
+        }
+
+        -- Replace the existing entry when editing, otherwise append a new one.
+        local replaced = false
+        for i, entry in ipairs(entities) do
+            if entry.id == entity_id then
+                entities[i] = new_entry
+                replaced = true
+                break
+            end
+        end
+        if not replaced then
+            table.insert(entities, new_entry)
+        end
+
         self.updated = true
         self:onFlushSettings()
 
-        logger.info("HADashboard: Action added")
+        logger.info("HADashboard: Action " .. (replaced and "updated" or "added") .. " for entity_id: " .. entity_id)
     end
 
     local function openSettings()
