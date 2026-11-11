@@ -3,7 +3,7 @@ A plugin for KOReader that allows you to control devices connected to Home Assis
 
 Got an E-ink eBook reader kicking around with KOReader installed? And do you want to control your smart home with it? Then this plugin will enable you to do so! You can use it while reading or perhaps use it as an always-on low energy wall-mounted display!
 
-**Note:** Hi there! 👋 This plugin is very much work in progress and not usable yet. You're welcome to check in once a while to see progress!
+**Note:** Hi there! 👋 This plugin is a work in progress: the basics work, but expect rough edges and changes between versions. You're welcome to check in once in a while to see progress!
 
 ## Installation
 1. Download the plugin files.
@@ -33,7 +33,7 @@ Save it in the location where you installed koreader and then under ```settings/
 
 If everything works out, you should see this settings screen after a welcome message:
 
-![Settings dialog screenshot showing prefilled settings](settings.png)
+![Settings dialog screenshot showing prefilled settings](docs/settings.png)
 
 *(Don't worry, the token in the screenshot is fake.)*
 
@@ -54,7 +54,7 @@ Tapping the plus icon in the top left opens a dialog with a list of devices. Her
 ## Troubleshooting
 
 ### The settings test fails
-Make sure that your Home Assistant URL is correct and does not contain any tailing slashes and do not add /api at the end. The default Home Assistant URL is [http://homeassistant.local:8123](http://homeassistant.local:8123). 
+Make sure that your Home Assistant URL is correct and does not contain any trailing slashes and do not add /api at the end. The default Home Assistant URL is [http://homeassistant.local:8123](http://homeassistant.local:8123).
 
 ### The token is not accepted
 Make sure that your Home Assistant URL is correct and confirm you can open it in a web browser. The default Home Assistant URL is [http://homeassistant.local:8123](http://homeassistant.local:8123).
@@ -76,3 +76,19 @@ wsl bash scripts/koreader-wsl.sh unlink   # remove the symlink
 ```
 
 Drop the `wsl` prefix when you're already in a Linux shell. Most of the plugin's log messages are at debug level; to see them, start KOReader with debug logging from `/usr/lib/koreader`: `./reader.lua -d ~`.
+
+Lint the code with [luacheck](https://github.com/lunarmodules/luacheck) and run the unit tests in `spec/` with [busted](https://lunarmodules.github.io/busted/), from the repository root. CI runs the same steps on every push and pull request (see [`.github/workflows/lua-ci.yml`](.github/workflows/lua-ci.yml)).
+
+```bash
+luacheck .
+```
+
+```bash
+busted
+```
+
+```bash
+busted --coverage && luacov
+```
+
+The last command writes a coverage report to `luacov.report.out`. Specs can load plugin modules by name; KOReader modules they need (such as `gettext`) are stubbed in [`spec/helper.lua`](spec/helper.lua).

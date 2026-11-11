@@ -1,0 +1,14 @@
+-- luacov configuration. Generate a report with:
+--   busted --coverage && luacov
+return {
+    statsfile = "luacov.stats.out",
+    reportfile = "luacov.report.out",
+
+    -- Only measure the plugin's own code (patterns match file paths without ".lua").
+    include = {
+        "ha_dashboard%.koplugin/",
+    },
+    exclude = {
+        "spec/",
+    },
+}

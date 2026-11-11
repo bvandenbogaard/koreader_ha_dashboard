@@ -1,0 +1,9 @@
+-- busted configuration: run `busted` from the repository root.
+return {
+    default = {
+        ROOT = { "spec" },
+        -- Let specs `require` the plugin's modules by name, like KOReader does.
+        lpath = "ha_dashboard.koplugin/?.lua",
+        helper = "spec/helper.lua",
+    },
+}

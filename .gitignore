@@ -1,0 +1,17 @@
+# Test coverage output (luacov / busted)
+luacov.stats.out
+luacov.report.out
+luacov.report.html
+coverage.html
+lcov.info
+
+# Editor and OS clutter
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local Claude Code state
+.claude/worktrees/
+.claude/settings.local.json
