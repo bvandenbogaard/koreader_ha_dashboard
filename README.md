@@ -62,3 +62,17 @@ If you also can't access Home Assistant from your web browser, make sure you are
 
 ### My device stays disconnected after sleep
 When your device enters sleep, Wi-Fi is switched off. If you want to automatically restore the connection when you wake-up the device, you have to enable the "Restore Wi-Fi connection on resume" option in the network settings. The dashboard will show a warning when the network is disconnected. The warning will automatically disappear once the connection is restored.
+
+## Development
+You can test the plugin on a computer with the Linux version of KOReader, for example in WSL2 on Windows (install the KOReader `.deb` package inside your distro; WSLg shows the window).
+
+[`scripts/koreader-wsl.sh`](scripts/koreader-wsl.sh) symlinks this checkout's `ha_dashboard.koplugin` into KOReader's user plugin folder (`~/.config/koreader/plugins`), so your edits are picked up after restarting KOReader. Run it from the repository root:
+
+```bash
+wsl bash scripts/koreader-wsl.sh          # syntax-check, link the plugin and start KOReader
+wsl bash scripts/koreader-wsl.sh check    # only syntax-check the Lua files
+wsl bash scripts/koreader-wsl.sh link     # only (re)create the symlink
+wsl bash scripts/koreader-wsl.sh unlink   # remove the symlink
+```
+
+Drop the `wsl` prefix when you're already in a Linux shell. Most of the plugin's log messages are at debug level; to see them, start KOReader with debug logging from `/usr/lib/koreader`: `./reader.lua -d ~`.
