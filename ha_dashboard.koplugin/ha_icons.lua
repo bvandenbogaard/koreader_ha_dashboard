@@ -10,12 +10,14 @@ Icons are fetched on demand and saved as SVG files in KOReader's cache folder
 are cached there too, so icons keep working offline. The plugin ships no icons,
 but files put in its icons/ folder (e.g. icons/mdi/lamp.svg) are used first.
 
-Icon names are like "mdi/lamp" (Home Assistant's "mdi:lamp"); other names, such as
+Icon names are Home Assistant's, like "mdi:lamp", kept as files like mdi/lamp.svg
+(file names can't hold a colon on e-readers' FAT storage). Other names, such as
 KOReader's own "appbar.settings", are always available.
 ]]
 
 local json = require("json")
 local logger = require("logger")
+local HAUtil = require("ha_util")
 
 local ok_lfs, lfs = pcall(require, "libs/libkoreader-lfs")
 if not ok_lfs then
@@ -97,22 +99,30 @@ local function writeFile(path, text)
     return true
 end
 
---- Whether an icon name is an MDI icon ("mdi/lamp"), which can be fetched.
+--- Whether an icon name is an MDI icon ("mdi:lamp"), which can be fetched.
 ---@param name string|nil
 ---@return boolean
 local function isMdi(name)
-    return name and name:match("^mdi/[%w%-]+$") ~= nil
+    return name and name:match("^mdi:[%w%-]+$") ~= nil
+end
+
+--- An icon's file path below an icons folder, without extension: "mdi:lamp" -> "mdi/lamp".
+---@param name string
+---@return string
+local function fileName(name)
+    return (name:gsub(":", "/", 1))
 end
 
 --- The file for an icon, in the plugin's icons folder or fetched earlier; nil if neither.
----@param name string "e.g. mdi/lamp"
+---@param name string "e.g. mdi:lamp"
 ---@return string|nil
 function HAIcons:path(name)
+    local file = fileName(name)
     for _, ext in ipairs(SHIPPED_EXTS) do
-        local shipped = self.shipped_dir .. "/" .. name .. ext
+        local shipped = self.shipped_dir .. "/" .. file .. ext
         if exists(shipped) then return shipped end
     end
-    local cached = self.cache_dir .. "/" .. name .. ".svg"
+    local cached = self.cache_dir .. "/" .. file .. ".svg"
     if exists(cached) then return cached end
 end
 
@@ -204,7 +214,7 @@ end
 --- Download missing icons and save them to the cache. Icons Home Assistant
 --- doesn't have aren't asked for again this session; when Home Assistant can't
 --- be reached, they're simply tried again next time.
----@param names string[] "e.g. { "mdi/lamp" }"
+---@param names string[] "e.g. { "mdi:lamp" }"
 ---@return number "How many icons were fetched"
 function HAIcons:fetch(names)
     local fetched = 0
@@ -224,7 +234,7 @@ function HAIcons:fetch(names)
             if part then
                 local path_data = part[icon]
                 if type(path_data) == "string"
-                    and writeFile(self.cache_dir .. "/" .. name .. ".svg", SVG:format(path_data)) then
+                    and writeFile(self.cache_dir .. "/" .. fileName(name) .. ".svg", SVG:format(path_data)) then
                     fetched = fetched + 1
                 else
                     self.failed[name] = true -- not an icon Home Assistant knows
@@ -248,7 +258,7 @@ end
 --- Icons whose name or keywords contain the query, names matching first.
 ---@param query string
 ---@param limit number|nil "At most this many (default 48)"
----@return string[]|nil "Icon names like mdi/lamp, or nil when the list isn't available"
+---@return string[]|nil "Icon names like mdi:lamp, or nil when the list isn't available"
 function HAIcons:search(query, limit)
     local list = self:iconList()
     if not list then return nil end
@@ -258,11 +268,11 @@ function HAIcons:search(query, limit)
     for _, entry in ipairs(list) do
         if type(entry.name) == "string" then
             if query == "" or entry.name:find(query, 1, true) then
-                table.insert(by_name, "mdi/" .. entry.name)
+                table.insert(by_name, "mdi:" .. entry.name)
             else
                 for _, keyword in ipairs(entry.keywords or {}) do
                     if tostring(keyword):lower():find(query, 1, true) then
-                        table.insert(by_keyword, "mdi/" .. entry.name)
+                        table.insert(by_keyword, "mdi:" .. entry.name)
                         break
                     end
                 end
@@ -279,7 +289,51 @@ function HAIcons:search(query, limit)
     return results
 end
 
---- The icons available now: custom and fetched, as sorted names like mdi/lamp.
+-- After failing to get the icon rules, wait this long before asking Home Assistant again.
+local RULES_RETRY_SECONDS = 300
+
+--- Home Assistant's rules for which icon an entity gets when it has none of its
+--- own, per domain and device class, by state:
+---   { light = { _ = { default = "mdi:lightbulb", state = { off = "mdi:lightbulb-off" } } },
+---     binary_sensor = { door = { default = "mdi:door-closed", state = { on = "mdi:door-open" } }, ... } }
+--- Asked from Home Assistant once a session (over its WebSocket API) and cached,
+--- so they're there offline too. nil when not known yet.
+---@return table|nil
+function HAIcons:entityIcons()
+    local now = os.time()
+    if self.rules or (self.rules_tried and now - self.rules_tried < RULES_RETRY_SECONDS) then
+        return self.rules
+    end
+    self.rules_tried = now
+
+    local cache_path = self.cache_dir .. "/entityIcons.json"
+    local rules, err
+    if self.client then
+        rules, err = self.client:getEntityIcons()
+    end
+    if type(rules) == "table" then
+        writeFile(cache_path, json.encode(rules))
+        self.rules = rules
+        return rules
+    end
+    logger.warn("HAIcons: couldn't get Home Assistant's icon rules", err)
+    -- Until Home Assistant answers, the ones it gave last time.
+    local cached = readFile(cache_path)
+    local ok, data = pcall(json.decode, cached or "")
+    self.cached_rules = self.cached_rules or (ok and type(data) == "table" and data or nil)
+    return self.cached_rules
+end
+
+--- The icons an entity's tile could show, best first (see HAUtil.entityIconCandidates),
+--- using Home Assistant's icon rules when known.
+---@param entity table "Entity state object from the Home Assistant API"
+---@param domain string|nil "Domain to use instead of the one in the entity ID"
+---@return table
+function HAIcons:candidatesFor(entity, domain)
+    return HAUtil.entityIconCandidates(entity, domain, self:entityIcons())
+end
+
+--- The icons available now: custom and fetched, as sorted names like mdi:lamp.
 ---@return string[]
 function HAIcons:availableIcons()
     local seen, icons = {}, {}
@@ -290,9 +344,9 @@ function HAIcons:availableIcons()
                 if not set:match("^%.") and lfs.attributes(set_dir, "mode") == "directory" then
                     for file in lfs.dir(set_dir) do
                         local name = file:match("^([^.].*)%.svg$") or file:match("^([^.].*)%.png$")
-                        if name and not seen[set .. "/" .. name] then
-                            seen[set .. "/" .. name] = true
-                            table.insert(icons, set .. "/" .. name)
+                        if name and not seen[set .. ":" .. name] then
+                            seen[set .. ":" .. name] = true
+                            table.insert(icons, set .. ":" .. name)
                         end
                     end
                 end

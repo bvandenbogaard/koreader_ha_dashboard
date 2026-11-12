@@ -1,7 +1,8 @@
 --[[
 Settings dialog: Home Assistant's URL and a long-lived access token. "Test and
 save" checks that Home Assistant answers and accepts the token before saving;
-if it doesn't, the user can still save the settings, marked as untested.
+if it doesn't, the user can still save the settings, marked as untested. "Log
+in" gets a new token with a username and password instead (ha_login_dialog.lua).
 ]]
 
 local ConfirmBox = require("ui/widget/confirmbox")
@@ -9,6 +10,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local UIManager = require("ui/uimanager")
 local HAClient = require("ha_client")
+local HALoginDialog = require("ha_login_dialog")
 local HAUtil = require("ha_util")
 local _ = require("ha_gettext")
 local T = require("ffi/util").template
@@ -55,6 +57,10 @@ function HASettingsDialog:_show()
                     callback = function() UIManager:close(self.dialog) end,
                 },
                 {
+                    text = _("Log in"),
+                    callback = function() self:logIn() end,
+                },
+                {
                     text = _("Test and save"),
                     callback = function() self:testAndSave() end,
                 },
@@ -97,6 +103,25 @@ end
 function HASettingsDialog:_save(base_url, token, settings_are_valid)
     UIManager:close(self.dialog)
     self.on_saved(base_url, token, settings_are_valid)
+end
+
+--- Log in with a username and password for a new token, instead of entering one.
+function HASettingsDialog:logIn()
+    local base_url = HAUtil.cleanBaseUrl(self.dialog:getFields()[1])
+    if base_url == "" then
+        UIManager:show(InfoMessage:new { text = _("Please enter the server URL first.") })
+        return
+    end
+    if self.dialog:isKeyboardVisible() then
+        self.dialog:onCloseKeyboard()
+    end
+    HALoginDialog:new(base_url, function(token, valid_for)
+        -- Home Assistant just accepted the login, so the settings are tested.
+        self:_save(base_url, token, true)
+        UIManager:show(InfoMessage:new {
+            text = T(_("Logged in and saved. The token is valid for %1; after that, log in again."), valid_for),
+        })
+    end)
 end
 
 --- Test the entered settings and save them; when the test fails, offer to save anyway.

@@ -1,16 +1,19 @@
 --[[
 Client for Home Assistant's REST API (https://developers.home-assistant.io/docs/api/rest/):
 states, services and service calls, plus the public files of its web frontend
-used for icons. Every call returns its result, or nil and a translated error
+used for icons, and (over the WebSocket API, see ha_websocket.lua) the rules
+for which icon an entity gets. Every call returns its result, or nil and a translated error
 message; requests time out quickly so an unreachable server doesn't freeze KOReader.
 ]]
 
 local http = require("socket.http")
 local ltn12 = require("ltn12")
+local socket_url = require("socket.url")
 local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
 local HAUtil = require("ha_util")
+local HAWebSocket = require("ha_websocket")
 local _ = require("ha_gettext")
 local T = require("ffi/util").template
 
@@ -42,9 +45,10 @@ end
 ---@param path string "API endpoint path"
 ---@param use_token boolean|nil "Whether to send the token"
 ---@param body string|nil "Request body, if applicable"
+---@param content_type string|nil "The body's type (default: JSON)"
 ---@return number|string "HTTP status code, or the connection error (e.g. \"timeout\")"
 ---@return string "HTTP response body"
-function HAClient:_request(method, path, use_token, body)
+function HAClient:_request(method, path, use_token, body, content_type)
     local url = string.format("%s%s", self.base_url, path)
     local response = {}
     local headers = {}
@@ -55,7 +59,7 @@ function HAClient:_request(method, path, use_token, body)
 
     if body then
         headers["Content-Length"] = tostring(#body)
-        headers["Content-Type"] = "application/json"
+        headers["Content-Type"] = content_type or "application/json"
     end
 
     local params = {
@@ -175,6 +179,120 @@ function HAClient:getFrontendJson(path)
     logger.dbg("HAClient: Getting", path)
     local status, body = self:_request("GET", path, false)
     return self:_handleResponse(status, body)
+end
+
+--- Gets Home Assistant's rules for the icon of entities without one of their own,
+--- per domain and device class, by state (see HAIcons:entityIcons). Only its
+--- WebSocket API offers these.
+---@return table|nil "{ domain = { device_class or "_" = { default, state } } }, or nil on failure"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getEntityIcons()
+    logger.dbg("HAClient: Getting the icon rules")
+    local result, err = HAWebSocket.command(self.base_url, self.token,
+        { type = "frontend/get_icons", category = "entity_component" })
+    if type(result) == "table" and type(result.resources) == "table" then
+        return result.resources
+    end
+    return nil, err or "no icon rules in the answer"
+end
+
+--[[
+Logging in with a username and password, to create a long-lived access token
+without typing one (https://developers.home-assistant.io/docs/auth_api/):
+  1. startLogin: begin a login flow for Home Assistant's own user accounts;
+  2. loginStep: send the username and password, then any two-factor code it asks
+     for, until the flow ends with an authorization code;
+  3. createToken: trade that code for a short-lived session, use the session to
+     create a long-lived token (WebSocket API), and end the session again.
+The password and session are never stored; only the long-lived token is.
+]]
+
+--- The client ID and redirect URI the login flow uses: this Home Assistant's own
+--- address, which it accepts without any registration.
+---@private
+function HAClient:_loginClient()
+    return self.base_url .. "/", self.base_url .. "/?auth_callback=1"
+end
+
+--- Decode a login answer; Home Assistant answers its errors as JSON too.
+---@private
+function HAClient:_loginResponse(status, body)
+    local ok, data = pcall(json.decode, body)
+    if status == 200 and ok and type(data) == "table" then
+        return data
+    end
+    if ok and type(data) == "table" and type(data.message) == "string" then
+        logger.err("HAClient: Login failed: " .. data.message)
+        return nil, data.message
+    end
+    return self:_handleResponse(status, body)
+end
+
+--- Start logging in with a username and password.
+---@return table|nil "The flow's first step: { flow_id, type = "form", step_id = "init" }"
+---@return string|nil "Error message"
+function HAClient:startLogin()
+    logger.info("HAClient: Starting a login")
+    local client_id, redirect_uri = self:_loginClient()
+    -- Written out, as the JSON libraries spell null differently.
+    local body = string.format('{"client_id":%s,"handler":["homeassistant",null],"redirect_uri":%s}',
+        json.encode(client_id), json.encode(redirect_uri))
+    return self:_loginResponse(self:_request("POST", "/auth/login_flow", false, body))
+end
+
+--- Answer the current step of a login: { username, password } first, then
+--- { code } when Home Assistant asks for a two-factor code.
+---@param flow_id string
+---@param answers table
+---@return table|nil "The next step (type "form", with step_id and errors), or the end (type "create_entry", result = authorization code)"
+---@return string|nil "Error message"
+function HAClient:loginStep(flow_id, answers)
+    local data = { client_id = (self:_loginClient()) }
+    for k, v in pairs(answers) do data[k] = v end
+    return self:_loginResponse(self:_request("POST", "/auth/login_flow/" .. flow_id, false, json.encode(data)))
+end
+
+--- Form-encode a table, for Home Assistant's token endpoints.
+local function formEncode(fields)
+    local parts = {}
+    for k, v in pairs(fields) do
+        table.insert(parts, socket_url.escape(k) .. "=" .. socket_url.escape(v))
+    end
+    return table.concat(parts, "&")
+end
+
+--- Create a long-lived access token with the authorization code a login ended with.
+---@param code string "The login's authorization code"
+---@param client_name string "Name the token gets in the user's profile; must be new"
+---@param lifespan_days number "How long the token stays valid"
+---@return string|nil "The long-lived access token"
+---@return string|nil "Error message"
+function HAClient:createToken(code, client_name, lifespan_days)
+    local client_id = self:_loginClient()
+    local form = "application/x-www-form-urlencoded"
+    local session, err = self:_loginResponse(self:_request("POST", "/auth/token", false,
+        formEncode({ grant_type = "authorization_code", code = code, client_id = client_id }), form))
+    if not (session and session.access_token) then
+        return nil, err or _("Invalid response")
+    end
+
+    local token, ws_err = HAWebSocket.command(self.base_url, session.access_token, {
+        type = "auth/long_lived_access_token",
+        client_name = client_name,
+        lifespan = lifespan_days,
+    })
+
+    -- The session isn't needed anymore, whatever happened.
+    if session.refresh_token then
+        self:_request("POST", "/auth/revoke", false, formEncode({ token = session.refresh_token }), form)
+    end
+
+    if type(token) ~= "string" then
+        logger.err("HAClient: Couldn't create a token: " .. tostring(ws_err))
+        return nil, T(_("Couldn't create a token: %1"), tostring(ws_err))
+    end
+    logger.info("HAClient: Created a long-lived access token named " .. client_name)
+    return token
 end
 
 --- Gets the sorted service names for one domain (e.g. `toggle`, `turn_on` for `light`).

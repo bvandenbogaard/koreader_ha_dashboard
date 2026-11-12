@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:58
 msgid "Home Assistant Dashboard"
 msgstr "Panel Home Assistant"
 
@@ -24,63 +24,131 @@ msgstr "Wczytywanie…"
 msgid "Error loading states: %1"
 msgstr "Błąd wczytywania stanów: %1"
 
-#: ha_add_tile_dialog.lua:132
+#: ha_add_tile_dialog.lua:134
 msgid "Add tile"
 msgstr "Dodaj kafelek"
 
-#: ha_client.lua:98
+#: ha_client.lua:102 ha_client.lua:276 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "Nieprawidłowa odpowiedź"
 
-#: ha_client.lua:102
+#: ha_client.lua:106
 msgid "Token not accepted, check your token"
 msgstr "Token nie został zaakceptowany, sprawdź token"
 
-#: ha_client.lua:105
+#: ha_client.lua:109
 msgid "Unexpected API response, check your URL"
 msgstr "Nieoczekiwana odpowiedź API, sprawdź adres URL"
 
-#: ha_client.lua:108
+#: ha_client.lua:112
 msgid "API not found, check your URL"
 msgstr "Nie znaleziono API, sprawdź adres URL"
 
-#: ha_client.lua:115
+#: ha_client.lua:119
 msgid "Request failed with status %1"
 msgstr "Żądanie nie powiodło się, status %1"
 
-#: ha_client.lua:129
+#: ha_client.lua:133
 msgid "Host response was not OK, check your URL"
 msgstr "Odpowiedź serwera jest nieprawidłowa, sprawdź adres URL"
+
+#: ha_client.lua:292
+msgid "Couldn't create a token: %1"
+msgstr "Nie udało się utworzyć tokenu: %1"
 
 #: ha_dashboard_dialog.lua:255
 msgid "HA Dashboard offline: %1"
 msgstr "Panel HA offline: %1"
 
-#: ha_dashboard_dialog.lua:346
+#: ha_dashboard_dialog.lua:350
 msgid "Couldn't run %1: %2"
 msgstr "Nie udało się wykonać %1: %2"
 
-#: ha_settings_dialog.lua:37 main.lua:55
+#: ha_login_dialog.lua:20
+msgid "1 month"
+msgstr "1 miesiąc"
+
+#: ha_login_dialog.lua:21
+msgid "1 year"
+msgstr "1 rok"
+
+#: ha_login_dialog.lua:22
+msgid "5 years"
+msgstr "5 lat"
+
+#: ha_login_dialog.lua:23
+msgid "10 years"
+msgstr "10 lat"
+
+#: ha_login_dialog.lua:54
+msgid "Token valid for: %1"
+msgstr "Token ważny przez: %1"
+
+#: ha_login_dialog.lua:61
+msgid "Log in to Home Assistant"
+msgstr "Zaloguj się do Home Assistant"
+
+#: ha_login_dialog.lua:73 ha_login_dialog.lua:199 ha_settings_dialog.lua:60
+msgid "Log in"
+msgstr "Zaloguj"
+
+#: ha_login_dialog.lua:102
+msgid "Token valid for"
+msgstr "Token ważny przez"
+
+#: ha_login_dialog.lua:103
+msgid "When the token expires, log in again for a new one."
+msgstr "Gdy token wygaśnie, zaloguj się ponownie, aby otrzymać nowy."
+
+#: ha_login_dialog.lua:118
+msgid "Logging in…"
+msgstr "Logowanie…"
+
+#: ha_login_dialog.lua:169 ha_login_dialog.lua:181
+msgid "Login failed: %1"
+msgstr "Logowanie nie powiodło się: %1"
+
+#: ha_login_dialog.lua:171
+msgid "Wrong username or password."
+msgstr "Nieprawidłowa nazwa użytkownika lub hasło."
+
+#: ha_login_dialog.lua:190
+msgid "Wrong code, please try again"
+msgstr "Nieprawidłowy kod, spróbuj ponownie"
+
+#: ha_login_dialog.lua:190
+msgid "Two-factor authentication code"
+msgstr "Kod uwierzytelniania dwuskładnikowego"
+
+#: ha_settings_dialog.lua:39 main.lua:63
 msgid "Home Assistant Dashboard settings"
 msgstr "Ustawienia panelu Home Assistant"
 
-#: ha_settings_dialog.lua:46
+#: ha_settings_dialog.lua:48
 msgid "Long-lived access token"
 msgstr "Token dostępu długoterminowego"
 
-#: ha_settings_dialog.lua:58
+#: ha_settings_dialog.lua:64
 msgid "Test and save"
 msgstr "Testuj i zapisz"
 
-#: ha_settings_dialog.lua:109
+#: ha_settings_dialog.lua:112
+msgid "Please enter the server URL first."
+msgstr "Najpierw wpisz adres URL serwera."
+
+#: ha_settings_dialog.lua:122
+msgid "Logged in and saved. The token is valid for %1; after that, log in again."
+msgstr "Zalogowano i zapisano. Token jest ważny przez %1; potem zaloguj się ponownie."
+
+#: ha_settings_dialog.lua:134
 msgid "Testing settings…"
 msgstr "Testowanie ustawień…"
 
-#: ha_settings_dialog.lua:119
+#: ha_settings_dialog.lua:144
 msgid "Settings are correct and saved!"
 msgstr "Ustawienia są poprawne i zapisane!"
 
-#: ha_settings_dialog.lua:123
+#: ha_settings_dialog.lua:148
 msgid ""
 "Test failed: %1\n"
 "Use settings anyway?"
@@ -124,11 +192,11 @@ msgstr "Wybierz ikonę"
 msgid "Remove %1 from the dashboard?"
 msgstr "Usunąć %1 z panelu?"
 
-#: ha_util.lua:168
+#: ha_util.lua:189
 msgid "Please enter an entity ID such as light.living_room."
 msgstr "Wpisz ID encji, np. light.living_room."
 
-#: main.lua:192
+#: main.lua:193
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -136,7 +204,7 @@ msgstr ""
 "Witaj w panelu Home Assistant!\n"
 "Ustaw adres URL i token Home Assistant w ustawieniach."
 
-#: main.lua:194
+#: main.lua:195
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."

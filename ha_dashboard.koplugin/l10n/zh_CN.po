@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:58
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant 仪表盘"
 
@@ -24,63 +24,131 @@ msgstr "正在加载…"
 msgid "Error loading states: %1"
 msgstr "加载状态时出错：%1"
 
-#: ha_add_tile_dialog.lua:132
+#: ha_add_tile_dialog.lua:134
 msgid "Add tile"
 msgstr "添加磁贴"
 
-#: ha_client.lua:98
+#: ha_client.lua:102 ha_client.lua:276 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "无效的响应"
 
-#: ha_client.lua:102
+#: ha_client.lua:106
 msgid "Token not accepted, check your token"
 msgstr "令牌未被接受，请检查你的令牌"
 
-#: ha_client.lua:105
+#: ha_client.lua:109
 msgid "Unexpected API response, check your URL"
 msgstr "意外的 API 响应，请检查你的 URL"
 
-#: ha_client.lua:108
+#: ha_client.lua:112
 msgid "API not found, check your URL"
 msgstr "未找到 API，请检查你的 URL"
 
-#: ha_client.lua:115
+#: ha_client.lua:119
 msgid "Request failed with status %1"
 msgstr "请求失败，状态码 %1"
 
-#: ha_client.lua:129
+#: ha_client.lua:133
 msgid "Host response was not OK, check your URL"
 msgstr "主机响应异常，请检查你的 URL"
+
+#: ha_client.lua:292
+msgid "Couldn't create a token: %1"
+msgstr "无法创建令牌：%1"
 
 #: ha_dashboard_dialog.lua:255
 msgid "HA Dashboard offline: %1"
 msgstr "HA 仪表盘离线：%1"
 
-#: ha_dashboard_dialog.lua:346
+#: ha_dashboard_dialog.lua:350
 msgid "Couldn't run %1: %2"
 msgstr "无法运行 %1：%2"
 
-#: ha_settings_dialog.lua:37 main.lua:55
+#: ha_login_dialog.lua:20
+msgid "1 month"
+msgstr "1 个月"
+
+#: ha_login_dialog.lua:21
+msgid "1 year"
+msgstr "1 年"
+
+#: ha_login_dialog.lua:22
+msgid "5 years"
+msgstr "5 年"
+
+#: ha_login_dialog.lua:23
+msgid "10 years"
+msgstr "10 年"
+
+#: ha_login_dialog.lua:54
+msgid "Token valid for: %1"
+msgstr "令牌有效期：%1"
+
+#: ha_login_dialog.lua:61
+msgid "Log in to Home Assistant"
+msgstr "登录 Home Assistant"
+
+#: ha_login_dialog.lua:73 ha_login_dialog.lua:199 ha_settings_dialog.lua:60
+msgid "Log in"
+msgstr "登录"
+
+#: ha_login_dialog.lua:102
+msgid "Token valid for"
+msgstr "令牌有效期"
+
+#: ha_login_dialog.lua:103
+msgid "When the token expires, log in again for a new one."
+msgstr "令牌过期后，请重新登录以获取新令牌。"
+
+#: ha_login_dialog.lua:118
+msgid "Logging in…"
+msgstr "正在登录…"
+
+#: ha_login_dialog.lua:169 ha_login_dialog.lua:181
+msgid "Login failed: %1"
+msgstr "登录失败：%1"
+
+#: ha_login_dialog.lua:171
+msgid "Wrong username or password."
+msgstr "用户名或密码错误。"
+
+#: ha_login_dialog.lua:190
+msgid "Wrong code, please try again"
+msgstr "验证码错误，请重试"
+
+#: ha_login_dialog.lua:190
+msgid "Two-factor authentication code"
+msgstr "双重验证码"
+
+#: ha_settings_dialog.lua:39 main.lua:63
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant 仪表盘设置"
 
-#: ha_settings_dialog.lua:46
+#: ha_settings_dialog.lua:48
 msgid "Long-lived access token"
 msgstr "长期访问令牌"
 
-#: ha_settings_dialog.lua:58
+#: ha_settings_dialog.lua:64
 msgid "Test and save"
 msgstr "测试并保存"
 
-#: ha_settings_dialog.lua:109
+#: ha_settings_dialog.lua:112
+msgid "Please enter the server URL first."
+msgstr "请先输入服务器 URL。"
+
+#: ha_settings_dialog.lua:122
+msgid "Logged in and saved. The token is valid for %1; after that, log in again."
+msgstr "已登录并保存。令牌有效期为 %1；之后请重新登录。"
+
+#: ha_settings_dialog.lua:134
 msgid "Testing settings…"
 msgstr "正在测试设置…"
 
-#: ha_settings_dialog.lua:119
+#: ha_settings_dialog.lua:144
 msgid "Settings are correct and saved!"
 msgstr "设置正确并已保存！"
 
-#: ha_settings_dialog.lua:123
+#: ha_settings_dialog.lua:148
 msgid ""
 "Test failed: %1\n"
 "Use settings anyway?"
@@ -124,11 +192,11 @@ msgstr "选择图标"
 msgid "Remove %1 from the dashboard?"
 msgstr "要从仪表盘中移除 %1 吗？"
 
-#: ha_util.lua:168
+#: ha_util.lua:189
 msgid "Please enter an entity ID such as light.living_room."
 msgstr "请输入实体 ID，例如 light.living_room。"
 
-#: main.lua:192
+#: main.lua:193
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -136,7 +204,7 @@ msgstr ""
 "欢迎使用 Home Assistant 仪表盘！\n"
 "请在设置中填写 Home Assistant 的 URL 和令牌。"
 
-#: main.lua:194
+#: main.lua:195
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."

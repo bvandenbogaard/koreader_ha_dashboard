@@ -180,7 +180,7 @@ end
 ---@private
 ---@return string
 function HATileDialog:_iconButtonText()
-    return T(_("Icon: %1"), self.icon and self.icon:match("[^/]+$") or _("Default"))
+    return T(_("Icon: %1"), self.icon and self.icon:match("[^:]+$") or _("Default"))
 end
 
 --- Let the user pick the icon, from tiles: Default, Search, and every icon already
@@ -220,7 +220,7 @@ function HATileDialog:chooseIcon()
             if icons:isAvailable(icon) then
                 table.insert(tiles, {
                     icon = icon,
-                    top_text = icon:match("[^/]+$"),
+                    top_text = icon:match("[^:]+$"),
                     bottom_text = "",
                     callback = function() choose(icon) end,
                 })

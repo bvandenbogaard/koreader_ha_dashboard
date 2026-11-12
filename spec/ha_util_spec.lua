@@ -68,47 +68,6 @@ describe("HAUtil.serviceNamesForDomain", function()
     end)
 end)
 
-describe("HAUtil.migrateTiles", function()
-    local function tile(id, service)
-        return { id = id, action = { service = service } }
-    end
-
-    it("moves tiles from the old entities key to tiles", function()
-        local data = { base_url = "http://ha", entities = { tile("light.a", "toggle"), tile("light.b", "toggle") } }
-        assert.is_true(HAUtil.migrateTiles(data))
-        assert.is_nil(data.entities)
-        assert.are.same({ tile("light.a", "toggle"), tile("light.b", "toggle") }, data.tiles)
-        assert.are.equal("http://ha", data.base_url)
-    end)
-
-    it("merges both keys, the tiles entry winning for the same entity", function()
-        local data = {
-            entities = { tile("light.a", "old"), tile("light.b", "toggle") },
-            tiles = { tile("light.a", "new"), tile("light.c", "toggle") },
-        }
-        HAUtil.migrateTiles(data)
-        assert.is_nil(data.entities)
-        assert.are.same({ tile("light.a", "new"), tile("light.b", "toggle"), tile("light.c", "toggle") }, data.tiles)
-    end)
-
-    it("leaves settings that already use tiles unchanged", function()
-        local data = { tiles = { tile("light.a", "toggle") } }
-        assert.is_false(HAUtil.migrateTiles(data))
-        assert.are.same({ tile("light.a", "toggle") }, data.tiles)
-    end)
-
-    it("creates an empty tiles list for new or hand-written settings", function()
-        local data = {}
-        assert.is_true(HAUtil.migrateTiles(data))
-        assert.are.same({}, data.tiles)
-
-        data = { entities = {} }
-        assert.is_true(HAUtil.migrateTiles(data))
-        assert.is_nil(data.entities)
-        assert.are.same({}, data.tiles)
-    end)
-end)
-
 describe("HAUtil.filterEntities", function()
     local function entity(id, name)
         return { entity_id = id, attributes = { friendly_name = name } }
@@ -143,9 +102,40 @@ describe("HAUtil.filterEntities", function()
 end)
 
 describe("HAUtil.entityIconCandidates", function()
-    it("lists Home Assistant's own icon, then the domain's", function()
+    it("lists Home Assistant's own icon, then the plugin's for the domain", function()
         local entity = { entity_id = "light.desk", attributes = { icon = "mdi:desk-lamp" } }
-        assert.are.same({ "mdi/desk-lamp", "mdi/lightbulb" }, HAUtil.entityIconCandidates(entity))
+        assert.are.same({ "mdi:desk-lamp", nil, nil, "mdi:lightbulb" }, HAUtil.entityIconCandidates(entity))
+    end)
+
+    describe("with Home Assistant's icon rules", function()
+        local rules = {
+            binary_sensor = {
+                _ = { default = "mdi:radiobox-blank", state = { on = "mdi:checkbox-marked-circle" } },
+                door = { default = "mdi:door-closed", state = { on = "mdi:door-open" } },
+            },
+            light = { _ = { default = "mdi:lightbulb", state = { off = "mdi:lightbulb-off" } } },
+        }
+
+        it("picks the device class's and the domain's icon for the state", function()
+            local door = { entity_id = "binary_sensor.front", state = "on", attributes = { device_class = "door" } }
+            assert.are.same({ nil, "mdi:door-open", "mdi:checkbox-marked-circle", nil },
+                HAUtil.entityIconCandidates(door, nil, rules))
+        end)
+
+        it("uses the default for states without an icon of their own", function()
+            local door = { entity_id = "binary_sensor.front", state = "off", attributes = { device_class = "door" } }
+            assert.are.equal("mdi:door-closed", HAUtil.entityIconCandidates(door, nil, rules)[2])
+            local light = { entity_id = "light.desk", state = "on", attributes = {} }
+            assert.are.equal("mdi:lightbulb", HAUtil.entityIconCandidates(light, nil, rules)[3])
+        end)
+
+        it("skips a device class or domain without rules", function()
+            local light = { entity_id = "light.desk", state = "off", attributes = { device_class = "x" } }
+            assert.are.same({ nil, nil, "mdi:lightbulb-off", "mdi:lightbulb" },
+                HAUtil.entityIconCandidates(light, nil, rules))
+            local other = HAUtil.entityIconCandidates({ entity_id = "fan.x", state = "on", attributes = {} }, nil, rules)
+            assert.is_nil(other[1] or other[2] or other[3])
+        end)
     end)
 
     it("leaves out what's missing", function()
@@ -173,7 +163,7 @@ describe("HAUtil.buildTile", function()
     end)
 
     it("stores a chosen icon, and leaves it out for the entity's own", function()
-        assert.are.equal("mdi/lamp", HAUtil.buildTile("light.desk_lamp", "", "toggle", nil, "mdi/lamp").icon)
+        assert.are.equal("mdi:lamp", HAUtil.buildTile("light.desk_lamp", "", "toggle", nil, "mdi:lamp").icon)
         assert.is_nil(HAUtil.buildTile("light.desk_lamp", "", "toggle", nil, nil).icon)
         assert.is_nil(HAUtil.buildTile("light.desk_lamp", "", "toggle", nil, "").icon)
     end)
@@ -285,7 +275,7 @@ end)
 
 describe("HAUtil.entityIconCandidates with another domain", function()
     it("uses the given domain instead of the one in the entity ID", function()
-        assert.are.equal("mdi/robot", HAUtil.entityIconCandidates({ entity_id = "x.door" }, "automation")[2])
+        assert.are.equal("mdi:robot", HAUtil.entityIconCandidates({ entity_id = "x.door" }, "automation")[4])
     end)
 end)
 
@@ -306,34 +296,6 @@ describe("HAUtil.upsertTile", function()
         assert.are.equal(3, #entities)
         assert.are.equal("light.b", entities[2].id)
         assert.are.equal("turn_on", entities[2].action.service)
-    end)
-
-    it("removes further duplicates of that entity", function()
-        local entities = { entry("light.a", "toggle"), entry("light.b", "x"), entry("light.a", "y"), entry("light.a", "z") }
-        HAUtil.upsertTile(entities, entry("light.a", "turn_off"))
-        assert.are.equal(2, #entities)
-        assert.are.same({ "light.a", "light.b" }, { entities[1].id, entities[2].id })
-        assert.are.equal("turn_off", entities[1].action.service)
-    end)
-end)
-
-describe("HAUtil.dedupeTiles", function()
-    local function entry(id, service)
-        return { id = id, action = { service = service } }
-    end
-
-    it("keeps the newest (last) entry of each entity, in the first one's place", function()
-        local entities = { entry("light.a", "old"), entry("light.b", "toggle"), entry("light.a", "new") }
-        assert.are.equal(1, HAUtil.dedupeTiles(entities))
-        assert.are.equal(2, #entities)
-        assert.are.same({ "light.a", "light.b" }, { entities[1].id, entities[2].id })
-        assert.are.equal("new", entities[1].action.service)
-    end)
-
-    it("leaves a list without duplicates alone", function()
-        local entities = { entry("light.a", "x"), entry("light.b", "y") }
-        assert.are.equal(0, HAUtil.dedupeTiles(entities))
-        assert.are.equal(2, #entities)
     end)
 end)
 

@@ -1,5 +1,7 @@
--- Home Assistant's default icon per domain (device type), for entities without
--- an icon of their own, in Home Assistant's "mdi:name" form.
+-- Home Assistant's default icon per domain (device type), in its "mdi:name" form:
+-- the last fallback for entities without an icon of their own, used until
+-- Home Assistant has told the plugin its own, state-dependent icon rules (see
+-- HAIcons:entityIcons), or when it can't.
 return {
     ai_task = "mdi:star-four-points",
     air_quality = "mdi:air-filter",

@@ -49,8 +49,13 @@ local function fakeClient()
         if self.down then return nil, self.error end
         return ({
             ["/static/mdi/iconMetadata.json"] = { version = "1", parts = { { file = "all" } } },
-            ["/static/mdi/all.json"] = { sofa = "M1 1H2" },
+            ["/static/mdi/all.json"] = { sofa = "M1 1H2", ["lightbulb-off"] = "M3 3H4" },
         })[path]
+    end
+    -- Home Assistant's icon rules (WebSocket API): none unless a test sets `entity_icons`.
+    function client:getEntityIcons()
+        if self.down or not self.entity_icons then return nil, "no icon rules" end
+        return self.entity_icons
     end
     return client
 end
@@ -395,28 +400,43 @@ describe("HADashboardDialog connectivity", function()
         end
 
         it("uses a chosen icon instead of the entity's own", function()
-            main.settings.data.tiles[1].icon = "mdi/robot" -- downloaded earlier
+            main.settings.data.tiles[1].icon = "mdi:robot" -- downloaded earlier
             local dashboard = open()
             UIManager:advance(0)
-            assert.are.equal("mdi/robot", tileIcon(dashboard, "light.desk").icon)
-            assert.are_not.equal("mdi/robot", tileIcon(dashboard, "sensor.temp").icon)
+            assert.are.equal("mdi:robot", tileIcon(dashboard, "light.desk").icon)
+            assert.are_not.equal("mdi:robot", tileIcon(dashboard, "sensor.temp").icon)
         end)
 
         it("shows the domain icon until Home Assistant's own is fetched, then redraws with it", function()
             client.states["light.desk"].attributes.icon = "mdi:sofa"
             local dashboard = open()
             UIManager:advance(0)
-            assert.are.equal("mdi/lightbulb", tileIcon(dashboard, "light.desk").icon) -- fallback
+            assert.are.equal("mdi:lightbulb", tileIcon(dashboard, "light.desk").icon) -- fallback
             assert.are.equal(0, client.icon_requests) -- fetched only after drawing
 
             UIManager:advance(1)
-            assert.are.equal("mdi/sofa", tileIcon(dashboard, "light.desk").icon)
+            assert.are.equal("mdi:sofa", tileIcon(dashboard, "light.desk").icon)
             assert.are.equal(2, client.icon_requests) -- metadata and one part
 
             UIManager:advance(POLL)
-            assert.are.equal("mdi/sofa", tileIcon(dashboard, "light.desk").icon)
+            assert.are.equal("mdi:sofa", tileIcon(dashboard, "light.desk").icon)
             assert.are.equal(2, client.icon_requests) -- cached now
             assert.are.equal(1, UIManager:taskCount())
+        end)
+
+        it("follows Home Assistant's icon rules for the entity's state", function()
+            client.entity_icons = {
+                light = { _ = { default = "mdi:lightbulb", state = { off = "mdi:lightbulb-off" } } },
+            }
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.are.equal("mdi:lightbulb", tileIcon(dashboard, "light.desk").icon) -- until fetched
+            UIManager:advance(1)
+            assert.are.equal("mdi:lightbulb-off", tileIcon(dashboard, "light.desk").icon)
+
+            client.states["light.desk"].state = "on"
+            UIManager:advance(POLL)
+            assert.are.equal("mdi:lightbulb", tileIcon(dashboard, "light.desk").icon)
         end)
 
         it("falls back for an icon Home Assistant doesn't know, and doesn't ask again", function()
@@ -424,7 +444,7 @@ describe("HADashboardDialog connectivity", function()
             local dashboard = open()
             UIManager:advance(0)
             UIManager:advance(1 + 3 * POLL)
-            assert.are.equal("mdi/lightbulb", tileIcon(dashboard, "light.desk").icon)
+            assert.are.equal("mdi:lightbulb", tileIcon(dashboard, "light.desk").icon)
             assert.are.equal(2, client.icon_requests)
         end)
 
@@ -438,14 +458,14 @@ describe("HADashboardDialog connectivity", function()
         end)
 
         it("passes the chosen and the entity's own icon to the tile settings", function()
-            main.settings.data.tiles[1].icon = "mdi/lamp"
+            main.settings.data.tiles[1].icon = "mdi:lamp"
             local dashboard = open()
             UIManager:advance(0)
             tileIcon(dashboard, "light.desk").hold_callback()
 
             local settings = fakes.opened_tile_dialogs[1].settings
-            assert.are.equal("mdi/lamp", settings.icon)
-            assert.are.equal("mdi/lightbulb", settings.default_icon) -- the light domain's icon
+            assert.are.equal("mdi:lamp", settings.icon)
+            assert.are.equal("mdi:lightbulb", settings.default_icon) -- the light domain's icon
         end)
     end)
 

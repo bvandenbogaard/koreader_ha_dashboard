@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""A mock Home Assistant for developing, testing and screenshotting the plugin.
+
+Serves the parts of Home Assistant the plugin uses, with a fictional home
+(data/entities.json) instead of real devices, so tiles can be tapped freely:
+
+    GET  /                          the frontend (just a placeholder page)
+    GET  /api/                      API status            (token needed)
+    GET  /api/states                all entity states     (token needed)
+    GET  /api/services              services per domain   (token needed)
+    POST /api/services/<d>/<s>      call a service; changes the state as Home
+                                    Assistant would       (token needed)
+    GET  /api/websocket             the WebSocket API, with login and the
+                                    frontend/get_icons command for entity icons
+                                    (data/entity_icons.json), and
+                                    auth/long_lived_access_token
+    POST /auth/login_flow[/<id>]    logging in with a username and password:
+                                    "demo"/"demo", or "mfa"/"mfa" with the
+                                    two-factor code 123456
+    POST /auth/token, /auth/revoke  the session a login ends with
+    GET  /static/mdi/...            icon metadata, icon paths and icon list,
+                                    for a curated set of icons (data/icons.json)
+
+and some controls for testing, which the real Home Assistant doesn't have:
+
+    POST /mock/reset                put every entity back in its starting state
+    POST /mock/outage/on            the API answers 503 from now on, as when
+    POST /mock/outage/off           Home Assistant restarts; and back again
+
+Python 3 only, no packages. Run it where KOReader can reach it, e.g. in WSL:
+
+    python3 scripts/mock_ha/mock_ha.py                    # http://127.0.0.1:8123
+    python3 scripts/mock_ha/mock_ha.py --host 0.0.0.0     # also for an e-reader on the LAN
+
+The token is "mock-token" unless --token says otherwise.
+"""
+
+import argparse
+import base64
+import copy
+import hashlib
+import json
+import secrets
+import struct
+import sys
+import time
+import urllib.parse
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "data"
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def load_json(name):
+    return json.loads((DATA / name).read_text(encoding="utf-8"))
+
+
+class MockHome:
+    """The fictional home: entity states, services and what calling them does."""
+
+    # Domains whose turn_on / turn_off / toggle switch between "on" and "off".
+    ON_OFF = {"light", "switch", "fan", "input_boolean", "media_player", "siren"}
+
+    def __init__(self):
+        self.start_states = load_json("entities.json")
+        self.services = load_json("services.json")
+        self.entity_icons = load_json("entity_icons.json")
+        self.outage = False
+        self.reset()
+
+    def reset(self):
+        stamp = now_iso()
+        self.states = {}
+        for entity in copy.deepcopy(self.start_states):
+            entity.update(last_changed=stamp, last_updated=stamp,
+                          context={"id": "mock", "parent_id": None, "user_id": None})
+            self.states[entity["entity_id"]] = entity
+
+    def services_response(self):
+        return [{"domain": domain, "services": {name: {"name": name, "fields": {}} for name in names}}
+                for domain, names in self.services.items()]
+
+    def call(self, domain, service, data):
+        """Call a service. Returns the changed states, or None for an unknown service."""
+        if service not in self.services.get(domain, []):
+            return None
+        ids = data.get("entity_id", [])
+        if isinstance(ids, str):
+            ids = [ids]
+        changed = []
+        for entity_id in ids:
+            entity = self.states.get(entity_id)
+            if entity is None or entity["state"] == "unavailable":
+                continue
+            # homeassistant.* acts on any entity as its own domain would.
+            entity_domain = entity_id.split(".", 1)[0]
+            new_state = self._new_state(entity_domain if domain == "homeassistant" else domain,
+                                        service, entity["state"])
+            stamp = now_iso()
+            if new_state is not None and new_state != entity["state"]:
+                entity["state"] = new_state
+                entity["last_changed"] = stamp
+            entity["last_updated"] = stamp
+            changed.append(entity)
+        return changed
+
+    def _new_state(self, domain, service, state):
+        if domain in self.ON_OFF or domain == "script":
+            if domain == "script":
+                return "off"  # scripts here finish right away
+            if service == "toggle":
+                return "off" if state in ("on", "playing", "paused") else "on"
+            if domain == "media_player" and service.startswith("media_"):
+                if service == "media_play_pause":
+                    return "paused" if state == "playing" else "playing"
+                return {"media_play": "playing", "media_pause": "paused"}.get(service, state)
+            return {"turn_on": "on", "turn_off": "off"}.get(service, state)
+        if domain == "cover":
+            if service == "toggle":
+                return "closed" if state == "open" else "open"
+            return {"open_cover": "open", "close_cover": "closed"}.get(service, state)
+        if domain == "lock":
+            return {"lock": "locked", "unlock": "unlocked", "open": "unlocked"}.get(service, state)
+        if domain == "climate":
+            return {"turn_on": "heat", "turn_off": "off"}.get(service, state)
+        if domain == "vacuum":
+            return {"start": "cleaning", "pause": "paused", "stop": "idle",
+                    "return_to_base": "docked"}.get(service, state)
+        if domain == "scene":
+            return now_iso()  # a scene's state is when it was last activated
+        return state
+
+
+class MockAuth:
+    """Logging in with a username and password, as Home Assistant's auth API does it."""
+
+    USERS = {"demo": ("demo", None), "mfa": ("mfa", "123456")}  # username: (password, 2FA code)
+
+    def __init__(self, token):
+        self.tokens = {token}  # tokens the API accepts
+        self.long_lived = {}   # client_name -> lifespan in days
+        self.flows = {}        # flow_id -> { step, user }
+        self.codes = {}        # authorization code -> username
+        self.sessions = {}     # refresh token -> access token
+
+    @staticmethod
+    def form(step_id, flow_id, errors=None, schema=None):
+        return {"type": "form", "flow_id": flow_id, "handler": ["homeassistant", None],
+                "step_id": step_id, "errors": errors or {}, "data_schema": schema or [],
+                "description_placeholders": None, "last_step": None, "preview": None}
+
+    def start(self, data):
+        if not str(data.get("client_id", "")).startswith("http") or \
+                not isinstance(data.get("handler"), list) or data["handler"][:1] != ["homeassistant"]:
+            return 400, {"message": "Invalid client id or handler"}
+        flow_id = secrets.token_hex(8)
+        self.flows[flow_id] = {"step": "init", "user": None}
+        return 200, self.form("init", flow_id, schema=[{"name": "username", "type": "string"},
+                                                        {"name": "password", "type": "string"}])
+
+    def step(self, flow_id, data):
+        flow = self.flows.get(flow_id)
+        if flow is None:
+            return 404, {"message": "Invalid flow specified"}
+        if flow["step"] == "init":
+            user = self.USERS.get(data.get("username"))
+            if not user or user[0] != data.get("password"):
+                return 200, self.form("init", flow_id, {"base": "invalid_auth"})
+            flow["user"] = data["username"]
+            if user[1]:
+                flow["step"] = "mfa"
+                return 200, self.form("mfa", flow_id, schema=[{"name": "code", "type": "string"}])
+        elif flow["step"] == "mfa":
+            if data.get("code") != self.USERS[flow["user"]][1]:
+                return 200, self.form("mfa", flow_id, {"base": "invalid_code"})
+        del self.flows[flow_id]
+        code = secrets.token_hex(16)
+        self.codes[code] = flow["user"]
+        return 200, {"type": "create_entry", "flow_id": flow_id, "handler": ["homeassistant", None],
+                     "version": 1, "result": code}
+
+    def token(self, form):
+        if form.get("grant_type") != "authorization_code" or form.get("code") not in self.codes:
+            return 400, {"error": "invalid_request"}
+        del self.codes[form["code"]]
+        access, refresh = "session-" + secrets.token_hex(16), secrets.token_hex(32)
+        self.sessions[refresh] = access
+        self.tokens.add(access)
+        return 200, {"access_token": access, "token_type": "Bearer", "refresh_token": refresh,
+                     "expires_in": 1800, "ha_auth_provider": "homeassistant"}
+
+    def revoke(self, form):
+        access = self.sessions.pop(form.get("token"), None)
+        self.tokens.discard(access)
+        return 200, {}
+
+    def create_long_lived(self, name, lifespan):
+        if not name or not isinstance(lifespan, int):
+            return None, "Invalid client_name or lifespan"
+        if name in self.long_lived:
+            return None, f"{name} already exists"
+        self.long_lived[name] = lifespan
+        token = "llat-" + secrets.token_hex(24)
+        self.tokens.add(token)
+        print(f"Created long-lived token {name!r}, valid for {lifespan} days", file=sys.stderr, flush=True)
+        return token, None
+
+
+class IconData:
+    """Icons in the files Home Assistant's frontend serves under /static/mdi/."""
+
+    def __init__(self):
+        data = load_json("icons.json")
+        self.version = data["version"]
+        self.paths = {icon["name"]: icon["path"] for icon in data["icons"]}
+        self.icon_list = [{"name": icon["name"], "keywords": icon["keywords"]} for icon in data["icons"]]
+
+    def file(self, name):
+        """The JSON for /static/mdi/<name>, or None."""
+        if name == "iconMetadata.json":
+            # One part holding every icon; the real one splits them alphabetically.
+            return {"version": self.version, "parts": [{"file": "icons"}]}
+        if name == "icons.json":
+            return self.paths
+        if name == "iconList.json":
+            return self.icon_list
+        return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MockHomeAssistant/1.0"
+    home: MockHome
+    icons: IconData
+    auth: MockAuth
+    latency: float
+
+    def _send(self, status, body, content_type="application/json"):
+        if not isinstance(body, (bytes, str)):
+            body = json.dumps(body, ensure_ascii=False)
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", content_type + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self):
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Bearer ") and header[7:] in self.auth.tokens:
+            return True
+        self._send(401, "401: Unauthorized", "text/plain")
+        return False
+
+    def _api_unavailable(self):
+        if self.home.outage:
+            self._send(503, "503: Service Unavailable", "text/plain")
+            return True
+        return False
+
+    # --- WebSocket API (RFC 6455), just enough for login and a few commands ---
+
+    WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+    def _ws_send(self, message):
+        payload = json.dumps(message, ensure_ascii=False).encode("utf-8")
+        n = len(payload)
+        if n < 126:
+            header = struct.pack("!BB", 0x81, n)
+        elif n < 65536:
+            header = struct.pack("!BBH", 0x81, 126, n)
+        else:
+            header = struct.pack("!BBQ", 0x81, 127, n)
+        self.wfile.write(header + payload)
+        self.wfile.flush()
+
+    def _ws_recv(self):
+        """The next text message as JSON, or None when the client closes."""
+        parts = []
+        while True:
+            head = self.rfile.read(2)
+            if len(head) < 2:
+                return None
+            fin, opcode = head[0] & 0x80, head[0] & 0x0F
+            n = head[1] & 0x7F
+            if n == 126:
+                n = struct.unpack("!H", self.rfile.read(2))[0]
+            elif n == 127:
+                n = struct.unpack("!Q", self.rfile.read(8))[0]
+            mask = self.rfile.read(4) if head[1] & 0x80 else b"\0\0\0\0"
+            payload = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(n)))
+            if opcode == 8:
+                return None
+            if opcode == 9:  # ping
+                self.wfile.write(struct.pack("!BB", 0x8A, len(payload)) + payload)
+                continue
+            parts.append(payload)
+            if fin:
+                return json.loads(b"".join(parts) or b"{}")
+
+    def _websocket(self):
+        key = self.headers.get("Sec-WebSocket-Key", "")
+        accept = base64.b64encode(hashlib.sha1((key + self.WS_GUID).encode()).digest()).decode()
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+
+        self._ws_send({"type": "auth_required", "ha_version": "mock"})
+        auth = self._ws_recv()
+        if not auth or auth.get("type") != "auth" or auth.get("access_token") not in self.auth.tokens:
+            self._ws_send({"type": "auth_invalid", "message": "Invalid access token or password"})
+            return
+        self._ws_send({"type": "auth_ok", "ha_version": "mock"})
+        while (msg := self._ws_recv()) is not None:
+            if msg.get("type") == "frontend/get_icons" and msg.get("category") == "entity_component":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": {"resources": self.home.entity_icons}})
+            elif msg.get("type") == "auth/long_lived_access_token":
+                token, err = self.auth.create_long_lived(msg.get("client_name"), msg.get("lifespan"))
+                if token:
+                    self._ws_send({"id": msg.get("id"), "type": "result", "success": True, "result": token})
+                else:
+                    self._ws_send({"id": msg.get("id"), "type": "result", "success": False,
+                                   "error": {"code": "invalid_format", "message": err}})
+            else:
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": False,
+                               "error": {"code": "unknown_command", "message": "Unknown command."}})
+
+    def do_GET(self):
+        time.sleep(self.latency)
+        path = self.path.split("?", 1)[0]
+        if path == "/api/websocket" and self.headers.get("Upgrade", "").lower() == "websocket":
+            if not self._api_unavailable():
+                self._websocket()
+        elif path == "/":
+            self._send(200, "<!doctype html><title>Mock Home Assistant</title>", "text/html")
+        elif path.startswith("/static/mdi/"):
+            data = self.icons.file(path[len("/static/mdi/"):])
+            self._send(200, data) if data is not None else self._send(404, "404: Not Found", "text/plain")
+        elif path.startswith("/api/"):
+            if self._api_unavailable() or not self._authorized():
+                return
+            if path == "/api/":
+                self._send(200, {"message": "API running."})
+            elif path == "/api/states":
+                self._send(200, list(self.home.states.values()))
+            elif path == "/api/services":
+                self._send(200, self.home.services_response())
+            else:
+                self._send(404, "404: Not Found", "text/plain")
+        else:
+            self._send(404, "404: Not Found", "text/plain")
+
+    def do_POST(self):
+        time.sleep(self.latency)
+        path = self.path.split("?", 1)[0]
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+
+        if path == "/mock/reset":
+            self.home.reset()
+            return self._send(200, {"message": "Reset."})
+        if path in ("/mock/outage/on", "/mock/outage/off"):
+            self.home.outage = path.endswith("/on")
+            return self._send(200, {"outage": self.home.outage})
+
+        # Logging in: unauthenticated, as in Home Assistant.
+        if path.startswith("/auth/"):
+            if path in ("/auth/token", "/auth/revoke"):
+                form = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode("utf-8")).items()}
+                return self._send(*(self.auth.token(form) if path == "/auth/token" else self.auth.revoke(form)))
+            try:
+                data = json.loads(raw or b"{}")
+            except ValueError:
+                return self._send(400, {"message": "Data should be valid JSON."})
+            if path == "/auth/login_flow":
+                return self._send(*self.auth.start(data))
+            if path.startswith("/auth/login_flow/"):
+                return self._send(*self.auth.step(path.rsplit("/", 1)[1], data))
+            return self._send(404, "404: Not Found", "text/plain")
+
+        parts = path.strip("/").split("/")
+        if len(parts) != 4 or parts[:2] != ["api", "services"]:
+            return self._send(404, "404: Not Found", "text/plain")
+        if self._api_unavailable() or not self._authorized():
+            return
+        try:
+            data = json.loads(raw or b"{}")
+        except ValueError:
+            return self._send(400, {"message": "Data should be valid JSON."})
+        changed = self.home.call(parts[2], parts[3], data if isinstance(data, dict) else {})
+        if changed is None:
+            return self._send(400, {"message": f"Service {parts[2]}.{parts[3]} not found."})
+        self._send(200, changed)
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.log_date_time_string(), fmt % args))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8123, help="port (default 8123, as Home Assistant)")
+    parser.add_argument("--token", default="mock-token", help='access token to accept (default "mock-token")')
+    parser.add_argument("--latency", type=float, default=0.0, help="seconds to wait before each answer")
+    args = parser.parse_args()
+
+    Handler.home = MockHome()
+    Handler.icons = IconData()
+    Handler.auth = MockAuth(args.token)
+    Handler.latency = args.latency
+
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    print(f"Mock Home Assistant on http://{args.host}:{args.port} (token: {args.token})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

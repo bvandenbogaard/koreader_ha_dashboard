@@ -46,6 +46,15 @@ local function fakeHomeAssistant()
         if files[path] then return files[path] end
         return nil, "API not found, check your URL"
     end
+    -- Home Assistant's icon rules, from its WebSocket API.
+    ha.entity_icons = {
+        binary_sensor = { door = { default = "mdi:door-closed", state = { on = "mdi:door-open" } } },
+    }
+    function ha:getEntityIcons()
+        table.insert(self.requests, "entity_icons")
+        if self.down then return nil, "connection failed: timeout" end
+        return self.entity_icons
+    end
     function ha:count(path)
         local n = 0
         for _, p in ipairs(self.requests) do
@@ -76,15 +85,15 @@ describe("HAIcons", function()
 
     describe("resolve", function()
         it("picks the first available icon and lists the better ones to fetch", function()
-            local icon, missing = icons:resolve({ "mdi/sofa", nil, "mdi/lightbulb" })
-            assert.are.equal("mdi/lightbulb", icon)
-            assert.are.same({ "mdi/sofa" }, missing)
+            local icon, missing = icons:resolve({ "mdi:sofa", nil, "mdi:lightbulb" })
+            assert.are.equal("mdi:lightbulb", icon)
+            assert.are.same({ "mdi:sofa" }, missing)
         end)
 
         it("uses KOReader's default when nothing is available", function()
-            local icon, missing = icons:resolve({ nil, "mdi/fan" })
+            local icon, missing = icons:resolve({ nil, "mdi:fan" })
             assert.are.equal(HAIcons.DEFAULT_ICON, icon)
-            assert.are.same({ "mdi/fan" }, missing)
+            assert.are.same({ "mdi:fan" }, missing)
         end)
 
         it("treats KOReader's own icons as always available", function()
@@ -94,8 +103,8 @@ describe("HAIcons", function()
 
     describe("fetch", function()
         it("finds the right part, saves the icon as an SVG, and the icon is then available", function()
-            assert.are.equal(2, icons:fetch({ "mdi/fan", "mdi/water-boiler" }))
-            assert.is_true(icons:isAvailable("mdi/fan"))
+            assert.are.equal(2, icons:fetch({ "mdi:fan", "mdi:water-boiler" }))
+            assert.is_true(icons:isAvailable("mdi:fan"))
             assert.matches('viewBox="0 0 24 24"><path d="M3 3H4"/>', read(cache .. "/mdi/fan.svg"), 1, true)
             assert.matches('d="M7 7H8"', read(cache .. "/mdi/water-boiler.svg"), 1, true)
             assert.are.equal(1, ha:count("/static/mdi/part-a.json"))
@@ -103,46 +112,46 @@ describe("HAIcons", function()
         end)
 
         it("downloads each part once per session", function()
-            icons:fetch({ "mdi/fan" })
-            icons:fetch({ "mdi/lamp" })
+            icons:fetch({ "mdi:fan" })
+            icons:fetch({ "mdi:lamp" })
             assert.are.equal(1, ha:count("/static/mdi/part-a.json"))
         end)
 
         it("doesn't ask again for an icon Home Assistant doesn't have", function()
-            assert.are.equal(0, icons:fetch({ "mdi/no-such-icon" }))
-            local _, missing = icons:resolve({ "mdi/no-such-icon", "mdi/lightbulb" })
+            assert.are.equal(0, icons:fetch({ "mdi:no-such-icon" }))
+            local _, missing = icons:resolve({ "mdi:no-such-icon", "mdi:lightbulb" })
             assert.are.same({}, missing)
         end)
 
         it("tries again later when Home Assistant can't be reached", function()
             ha.down = true
-            assert.are.equal(0, icons:fetch({ "mdi/fan" }))
-            local _, missing = icons:resolve({ "mdi/fan" })
-            assert.are.same({ "mdi/fan" }, missing)
+            assert.are.equal(0, icons:fetch({ "mdi:fan" }))
+            local _, missing = icons:resolve({ "mdi:fan" })
+            assert.are.same({ "mdi:fan" }, missing)
 
             ha.down = false
-            assert.are.equal(1, icons:fetch({ "mdi/fan" }))
+            assert.are.equal(1, icons:fetch({ "mdi:fan" }))
         end)
 
         it("keeps working offline with the cached metadata", function()
-            icons:fetch({ "mdi/fan" })
+            icons:fetch({ "mdi:fan" })
             ha.down = true
             local offline = HAIcons:new { client = ha, cache_dir = cache, shipped_dir = shipped }
             assert.are.equal("m", offline:metadata().parts[2].start)
-            assert.is_true(offline:isAvailable("mdi/fan"))
+            assert.is_true(offline:isAvailable("mdi:fan"))
         end)
 
         it("leaves shipped icons alone", function()
-            assert.are.equal(0, icons:fetch({ "mdi/lightbulb" }))
+            assert.are.equal(0, icons:fetch({ "mdi:lightbulb" }))
             assert.are.same({}, ha.requests)
         end)
     end)
 
     describe("search", function()
         it("finds icons by name first, then by keyword", function()
-            assert.are.same({ "mdi/lamp", "mdi/floor-lamp" }, icons:search("lamp"))
-            assert.are.same({ "mdi/lightbulb", "mdi/lamp", "mdi/floor-lamp" }, icons:search("light"))
-            assert.are.same({ "mdi/sofa" }, icons:search(" Couch "))
+            assert.are.same({ "mdi:lamp", "mdi:floor-lamp" }, icons:search("lamp"))
+            assert.are.same({ "mdi:lightbulb", "mdi:lamp", "mdi:floor-lamp" }, icons:search("light"))
+            assert.are.same({ "mdi:sofa" }, icons:search(" Couch "))
         end)
 
         it("stops at the limit", function()
@@ -163,8 +172,32 @@ describe("HAIcons", function()
         end)
     end)
 
+    describe("icon rules", function()
+        local door = { entity_id = "binary_sensor.front", state = "on", attributes = { device_class = "door" } }
+
+        it("asks Home Assistant once and uses the rules for an entity's candidates", function()
+            assert.are.equal("mdi:door-open", icons:candidatesFor(door)[2])
+            icons:candidatesFor(door)
+            assert.are.equal(1, ha:count("entity_icons"))
+        end)
+
+        it("uses the rules Home Assistant gave last time while it can't be reached", function()
+            icons:entityIcons()
+            ha.down = true
+            local offline = HAIcons:new { client = ha, cache_dir = cache, shipped_dir = shipped }
+            assert.are.equal("mdi:door-open", offline:candidatesFor(door)[2])
+        end)
+
+        it("waits a while before asking again after a failure", function()
+            ha.down = true
+            assert.is_nil(icons:entityIcons())
+            icons:entityIcons()
+            assert.are.equal(1, ha:count("entity_icons"))
+        end)
+    end)
+
     it("lists shipped and fetched icons together", function()
-        icons:fetch({ "mdi/sofa" })
-        assert.are.same({ "mdi/lightbulb", "mdi/sofa" }, icons:availableIcons())
+        icons:fetch({ "mdi:sofa" })
+        assert.are.same({ "mdi:lightbulb", "mdi:sofa" }, icons:availableIcons())
     end)
 end)

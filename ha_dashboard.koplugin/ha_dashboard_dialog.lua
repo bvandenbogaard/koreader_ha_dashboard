@@ -316,8 +316,12 @@ end
 ---@param domain string|nil "Domain of the tile's tap action"
 ---@return string
 function HADashboardDialog:_tileIcon(entity, chosen, domain)
-    local candidates = HAUtil.entityIconCandidates(entity, domain)
-    local icon, missing = self.main.icons:resolve({ chosen, candidates[1], candidates[2] })
+    local candidates = self.main.icons:candidatesFor(entity, domain)
+    local preferred = { chosen }
+    for i = 1, HAUtil.ICON_CANDIDATES do
+        preferred[i + 1] = candidates[i]
+    end
+    local icon, missing = self.main.icons:resolve(preferred)
     for _, name in ipairs(missing) do
         self.missing_icons[name] = true
     end
@@ -374,7 +378,7 @@ function HADashboardDialog:_editTile(entity, tile)
         name = HAUtil.entityName(entity),
         label = tile.label,
         icon = tile.icon,
-        default_icon = (self.main.icons:resolve(HAUtil.entityIconCandidates(entity, domain))),
+        default_icon = (self.main.icons:resolve(self.main.icons:candidatesFor(entity, domain))),
         icons = self.main.icons,
         service = action.service,
         data = action.data,

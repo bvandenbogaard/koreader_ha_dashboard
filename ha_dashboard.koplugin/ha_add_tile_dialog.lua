@@ -76,20 +76,22 @@ function HAAddTileDialog:_load()
     end)
 end
 
---- Download the icons the given entities need: every device type icon, and the
---- entities' own icons for the first `own_limit` of them.
+--- Download the icons the given entities need: the device type icons of all of
+--- them (shared by many, so few), and the entities' own icons for the first
+--- `own_limit` of them.
 ---@private
 ---@param entities table "Entity states"
 ---@param own_limit number
 function HAAddTileDialog:_fetchIcons(entities, own_limit)
-    local names = {}
+    local names, seen = {}, {}
     for i, entity in ipairs(entities) do
-        local candidates = HAUtil.entityIconCandidates(entity)
-        if i <= own_limit and candidates[1] then
-            table.insert(names, candidates[1])
-        end
-        if candidates[2] then
-            table.insert(names, candidates[2])
+        local candidates = self.main.icons:candidatesFor(entity)
+        for j = (i <= own_limit and 1 or 2), HAUtil.ICON_CANDIDATES do
+            local name = candidates[j]
+            if name and not seen[name] then
+                seen[name] = true
+                table.insert(names, name)
+            end
         end
     end
     self.main.icons:fetch(names)
@@ -110,7 +112,7 @@ function HAAddTileDialog:_tilesFor(entities)
     }
     for _, entity in ipairs(entities) do
         table.insert(tiles, {
-            icon = (self.main.icons:resolve(HAUtil.entityIconCandidates(entity))),
+            icon = (self.main.icons:resolve(self.main.icons:candidatesFor(entity))),
             top_text = HAUtil.entityName(entity),
             bottom_text = HAUtil.formatState(entity),
             callback = function() self:_configure(entity) end,
@@ -161,7 +163,7 @@ function HAAddTileDialog:_configure(entity)
     HATileDialog:new({
         entity_id = entity.entity_id,
         name = HAUtil.entityName(entity),
-        default_icon = (self.main.icons:resolve(HAUtil.entityIconCandidates(entity, domain))),
+        default_icon = (self.main.icons:resolve(self.main.icons:candidatesFor(entity, domain))),
         icons = self.main.icons,
     }, services, function(tile)
         -- Back to the dashboard, where the new tile now shows up.

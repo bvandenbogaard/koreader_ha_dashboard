@@ -26,7 +26,7 @@ local DEFAULT_SETTINGS = {
     base_url = "",               -- Home Assistant's URL, e.g. http://homeassistant.local:8123
     token = "",                  -- long-lived access token
     settings_are_valid = false,  -- whether base_url and token passed the connection test
-    tiles = {},                  -- { id = entity ID, label, icon, action = { domain, service, data } }
+    tiles = {},                  -- { id = entity ID, label, icon (e.g. "mdi:lamp"), action = { domain, service, data } }
 }
 
 ---@class HADashboard : WidgetContainer
@@ -76,8 +76,8 @@ function HADashboard:_connect()
     self.icons = HAIcons:new { client = self.client }
 end
 
---- Load the settings file, or the defaults when there is none yet, and bring
---- settings from older versions up to date.
+--- Load the settings file, or the defaults when there is none yet. Settings
+--- missing from the file get their default.
 function HADashboard:loadSettings()
     logger.dbg("HADashboard: Looking for settings file at " .. self.settings_file)
 
@@ -89,19 +89,12 @@ function HADashboard:loadSettings()
         self.settings.data = util.tableDeepCopy(DEFAULT_SETTINGS)
         self.show_welcome_message = true
     end
-
-    -- Tiles are saved under "tiles"; older versions used "entities", which is read
-    -- once more and then dropped. A hand-written config file may have neither.
-    if HAUtil.migrateTiles(self.settings.data) then
-        logger.info("HADashboard: settings moved to the tiles key")
-        self.updated = true
-    end
-
-    -- Older versions could save an entity more than once; keep only its newest entry.
-    local removed = HAUtil.dedupeTiles(self.settings.data.tiles)
-    if removed > 0 then
-        logger.info("HADashboard: removed " .. removed .. " duplicate dashboard entries")
-        self.updated = true
+    -- A settings file written by hand may hold only the URL and token; the
+    -- defaults fill in the rest.
+    for key, value in pairs(DEFAULT_SETTINGS) do
+        if self.settings.data[key] == nil then
+            self.settings.data[key] = util.tableDeepCopy({ value })[1]
+        end
     end
 end
 

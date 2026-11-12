@@ -1,6 +1,7 @@
 --[[
 Tile button: an icon on the left, a bold top line and a regular bottom line
-on the right, in a rounded frame. Tap calls `callback`, long-press `hold_callback`.
+on the right, in a rounded frame. Tap calls `callback` (after briefly inverting
+the tile as feedback), long-press `hold_callback`.
 ]]
 
 local Blitbuffer      = require("ffi/blitbuffer")
@@ -15,6 +16,7 @@ local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
 local Size            = require("ui/size")
 local TextWidget      = require("ui/widget/textwidget")
+local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 
 ---@class IconTextButton
@@ -32,8 +34,8 @@ local IconTextButton  = InputContainer:extend {
     background = Blitbuffer.COLOR_WHITE,
 }
 
---- Build the tile: icon on the left, the two lines of text on the right, in a
---- frame of exactly `width`.
+--- Build the tile: icon on the left, the two lines of text on the right (a title
+--- without a second line is centered vertically), in a frame of exactly `width`.
 function IconTextButton:init()
     self.icon_widget = IconWidget:new {
         icon = self.icon,
@@ -47,24 +49,37 @@ function IconTextButton:init()
     local face = Font:getFace(self.text_font_face, self.text_font_size)
     local text_width = inner_width and (inner_width - 4 * gap - self.icon_widget.width)
 
-    local text_group = VerticalGroup:new {
-        align = "left",
-        TextWidget:new {
-            text = tostring(self.top_text or ""),
-            face = face,
-            bold = true,
-            max_width = text_width,
-            truncate_with_ellipsis = true,
-            padding = 0,
-        },
-        TextWidget:new {
-            text = tostring(self.bottom_text or ""),
-            face = face,
-            max_width = text_width,
-            truncate_with_ellipsis = true,
-            padding = 0,
-        },
+    local title = TextWidget:new {
+        text = tostring(self.top_text or ""),
+        face = face,
+        bold = true,
+        max_width = text_width,
+        truncate_with_ellipsis = true,
+        padding = 0,
     }
+
+    local text_group
+    if self.bottom_text == nil or self.bottom_text == "" then
+        -- Only a title: centered in the height of two lines, so the tile is as
+        -- tall as the others in its grid.
+        local title_size = title:getSize()
+        text_group = LeftContainer:new {
+            dimen = Geom:new { w = title_size.w, h = 2 * title_size.h },
+            title,
+        }
+    else
+        text_group = VerticalGroup:new {
+            align = "left",
+            title,
+            TextWidget:new {
+                text = tostring(self.bottom_text),
+                face = face,
+                max_width = text_width,
+                truncate_with_ellipsis = true,
+                padding = 0,
+            },
+        }
+    end
 
     local content = HorizontalGroup:new {
         HorizontalSpan:new { width = gap },
@@ -105,12 +120,36 @@ function IconTextButton:init()
     }
 end
 
---- Gesture: the tile was tapped.
+--- Invert the tile, or undo that, and paint it right away.
+---@private
+---@param inverted boolean
+function IconTextButton:_setInverted(inverted)
+    local frame = self[1]
+    frame.invert = inverted
+    UIManager:widgetInvert(frame, frame.dimen.x, frame.dimen.y)
+    UIManager:setDirty(nil, "fast", frame.dimen)
+end
+
+--- Gesture: the tile was tapped. Like KOReader's own buttons, it flashes
+--- inverted first (unless "Flash buttons and menu items" is off), so a tap
+--- shows even when the callback takes a moment or changes nothing on screen.
 ---@return boolean "true: the tap is handled"
 function IconTextButton:onTapSelectButton()
-    if self.callback then
-        self.callback()
+    if not self.callback then
+        return true
     end
+    if G_reader_settings:isFalse("flash_ui") or not self[1].dimen then
+        self.callback()
+        return true
+    end
+
+    self:_setInverted(true)
+    UIManager:forceRePaint() -- show the highlight on its own, before the callback
+    UIManager:yieldToEPDC()
+    -- Undo it before the callback, so whatever the callback shows is drawn on top.
+    self:_setInverted(false)
+    self.callback()
+    UIManager:forceRePaint()
     return true
 end
 

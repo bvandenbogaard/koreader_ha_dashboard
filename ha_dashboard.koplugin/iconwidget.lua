@@ -1,7 +1,7 @@
 --[[
 KOReader's IconWidget, but icon names are first looked up among the plugin's
 icons: the ones fetched from Home Assistant into KOReader's cache, and any custom
-ones in the plugin's icons/ folder (see ha_icons.lua), e.g. "mdi/lightbulb".
+ones in the plugin's icons/ folder (see ha_icons.lua), e.g. "mdi:lightbulb".
 Anything not found there falls back to KOReader's icons, and then to its
 "icon not found" image.
 ]]
