@@ -22,7 +22,7 @@ On your KOReader device, create a configuration file and add your information:
 ```lua
 return {
     ["base_url"] = "<ENTER YOUR HOME ASSISTANT URL HERE>",
-    ["entities"] = {},
+    ["tiles"] = {},
     ["settings_are_valid"] = false,
     ["token"] = "<PASTE YOUR TOKEN HERE>",
 }
@@ -42,13 +42,18 @@ Once installed, you can access Home Assistant from the KOReader menu. When you s
 
 **Note:** This portion of the plugin is highly in development and is subject to change in the future.
 
-After the test succeeds, you should see an empty dashboard with `No items` in the bottom. You need to select things you want to show, because Home Assistant exposes a lot of things which would clutter the dashboard.
+After the test succeeds, you should see an empty dashboard. You need to select things you want to show, because Home Assistant exposes a lot of things which would clutter the dashboard.
 
-Tapping the plus icon in the top left opens a dialog with a list of devices. Here you can browse and search for the device you want to add. You can search by tapping the page number in the bottom. After picking the device a dialog allows you to customize the device. The defaults are mostly fine for lights and switches but you might want to change default behaviour. Tap `Save` and the device should appear on the dashboard from now on.
+Tapping the plus icon in the top left opens `Add tile`: every device in Home Assistant as a tile, with its icon and current state. Browse the pages, or tap `Search` to find devices by name or entity ID (such as "kitchen" or "light."); an empty search shows all of them again. After picking the device, the tile settings dialog lets you set an optional label (leave it empty to show the device's own name), an icon, and the tap action: the Home Assistant service a tap calls, such as `toggle` for a light, or `None` for a tile that only shows the state. Tap `Save` and the tile appears on the dashboard.
+
+Long-press a tile to change its label, icon or tap action, or to delete it. The icon button opens a picker: `Default` uses the device's own icon from Home Assistant, or else one for its kind of device, and `Search` finds any of Home Assistant's icons by name or keyword (such as "lamp" or "couch").
+
+Icons come from your own Home Assistant, which serves the [Material Design Icons](https://pictogrammers.com/library/mdi/) it uses. Each icon a tile needs is downloaded once and kept in KOReader's cache folder (`cache/ha_dashboard/icons`), so it keeps working offline and survives updating the plugin. Until an icon has been downloaded, the tile shows its device type's icon, or KOReader's settings icon.
 
 ## Features
-- Specify a list of devices you want to control from KOReader
-- Specify what kind of action you want to perform per device (for example, toggle a light)
+- Specify a list of devices you want to control from KOReader, shown as tiles
+- Give tiles a shorter label of your own
+- Specify what tapping a tile does per device (for example, toggle a light)
 - See the current state of your devices (i.e. on/off)
 
 ## Troubleshooting
@@ -100,6 +105,15 @@ wsl --update
 wsl --shutdown
 ```
 
+### Installing on a Kobo
+[`scripts/upload-kobo.ps1`](scripts/upload-kobo.ps1) copies the plugin to a Kobo over USB from Windows. Connect the Kobo, tap "Connect" on its screen, then run from the repository root:
+
+```bash
+pwsh -File scripts/upload-kobo.ps1 -Eject
+```
+
+The script finds the Kobo by its `KOBOeReader` drive label (pass `-Drive F` to pick a drive yourself) and mirrors `ha_dashboard.koplugin` to `.adds/koreader/plugins/` on it, so files deleted from the plugin are removed from the Kobo too. Your settings in `.adds/koreader/settings/` are left alone. `-Eject` safely ejects the Kobo afterwards, once every write has finished and no program has a file open on it, and `-WhatIf` shows what would happen without copying anything. Restart KOReader on the Kobo to load the new version. In Windows PowerShell 5.1 use `powershell -ExecutionPolicy Bypass -File scripts/upload-kobo.ps1` if script execution is blocked.
+
 ### Lint and tests
 Lint the code with [luacheck](https://github.com/lunarmodules/luacheck) and run the unit tests in `spec/` with [busted](https://lunarmodules.github.io/busted/), from the repository root (on Windows, inside WSL, or prefix each command with `wsl`). CI runs the same steps on every push and pull request (see [`.github/workflows/lua-ci.yml`](.github/workflows/lua-ci.yml)).
 
@@ -116,3 +130,14 @@ busted --coverage && luacov
 ```
 
 The last command writes a coverage report to `luacov.report.out`. Specs can load plugin modules by name; KOReader modules they need (such as `gettext`) are stubbed in [`spec/helper.lua`](spec/helper.lua).
+
+### Translations
+The plugin follows KOReader's language. Texts KOReader itself also uses (such as "Cancel", "on" and "off") get KOReader's own translation; the plugin's other texts are translated in [`ha_dashboard.koplugin/l10n`](ha_dashboard.koplugin/l10n), one gettext `.po` file per language named like KOReader's (`nl_NL.po`, `de.po`), read by [`ha_gettext.lua`](ha_dashboard.koplugin/ha_gettext.lua). There are translations for Dutch, German, French, Spanish, Italian, Brazilian and European Portuguese, Russian, Polish, Japanese and Simplified and Traditional Chinese; other languages show these texts in English. The current translations are machine-made, so corrections by native speakers are very welcome: edit the language's `.po` file with any text or PO editor (such as Poedit). To add a language, copy `ha_dashboard.pot` to `<language>.po`, using the folder name KOReader uses in its `l10n` directory. Untranslated or fuzzy texts stay in English.
+
+After adding or changing texts in the code (always as a single string inside `_("...")`), update the template and every language file, then fill in the new, empty translations:
+
+```bash
+python3 scripts/update-translations.py
+```
+
+It also checks that translations keep the `%1`/`%2` placeholders and line breaks; `--check` only checks. Texts KOReader already translates are left out, using KOReader's catalogs in `/usr/lib/koreader/l10n` (pass `--koreader-l10n` for another location).

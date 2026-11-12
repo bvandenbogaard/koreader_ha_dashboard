@@ -1,0 +1,145 @@
+# pt_PT translation of the Home Assistant Dashboard plugin for KOReader.
+# Machine-translated; corrections by native speakers are very welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: ha_dashboard\n"
+"Language: pt_PT\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+msgid "Home Assistant Dashboard"
+msgstr "Painel do Home Assistant"
+
+#: _meta.lua:13
+msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
+msgstr "Um plugin para o KOReader que permite controlar dispositivos ligados ao Home Assistant."
+
+#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
+msgid "Loading…"
+msgstr "A carregar…"
+
+#: ha_add_tile_dialog.lua:66
+msgid "Error loading states: %1"
+msgstr "Erro ao carregar os estados: %1"
+
+#: ha_add_tile_dialog.lua:132
+msgid "Add tile"
+msgstr "Adicionar mosaico"
+
+#: ha_client.lua:98
+msgid "Invalid response"
+msgstr "Resposta inválida"
+
+#: ha_client.lua:102
+msgid "Token not accepted, check your token"
+msgstr "Token não aceite, verifique o seu token"
+
+#: ha_client.lua:105
+msgid "Unexpected API response, check your URL"
+msgstr "Resposta inesperada da API, verifique o URL"
+
+#: ha_client.lua:108
+msgid "API not found, check your URL"
+msgstr "API não encontrada, verifique o URL"
+
+#: ha_client.lua:115
+msgid "Request failed with status %1"
+msgstr "O pedido falhou com o estado %1"
+
+#: ha_client.lua:129
+msgid "Host response was not OK, check your URL"
+msgstr "A resposta do servidor não está correta, verifique o URL"
+
+#: ha_dashboard_dialog.lua:255
+msgid "HA Dashboard offline: %1"
+msgstr "Painel do HA offline: %1"
+
+#: ha_dashboard_dialog.lua:346
+msgid "Couldn't run %1: %2"
+msgstr "Não foi possível executar %1: %2"
+
+#: ha_settings_dialog.lua:37 main.lua:55
+msgid "Home Assistant Dashboard settings"
+msgstr "Definições do painel do Home Assistant"
+
+#: ha_settings_dialog.lua:46
+msgid "Long-lived access token"
+msgstr "Token de acesso de longa duração"
+
+#: ha_settings_dialog.lua:58
+msgid "Test and save"
+msgstr "Testar e guardar"
+
+#: ha_settings_dialog.lua:109
+msgid "Testing settings…"
+msgstr "A testar as definições…"
+
+#: ha_settings_dialog.lua:119
+msgid "Settings are correct and saved!"
+msgstr "As definições estão corretas e foram guardadas!"
+
+#: ha_settings_dialog.lua:123
+msgid ""
+"Test failed: %1\n"
+"Use settings anyway?"
+msgstr ""
+"O teste falhou: %1\n"
+"Utilizar as definições mesmo assim?"
+
+#: ha_tile_dialog.lua:82
+msgid "Tile settings"
+msgstr "Definições do mosaico"
+
+#: ha_tile_dialog.lua:85
+msgid "Entity ID"
+msgstr "ID da entidade"
+
+#: ha_tile_dialog.lua:91
+msgid "Label"
+msgstr "Etiqueta"
+
+#: ha_tile_dialog.lua:93
+msgid "Name shown on the tile"
+msgstr "Nome mostrado no mosaico"
+
+#: ha_tile_dialog.lua:155
+msgid "Tap action: %1"
+msgstr "Ao tocar: %1"
+
+#: ha_tile_dialog.lua:169
+msgid "Tap action"
+msgstr "Ação ao tocar"
+
+#: ha_tile_dialog.lua:183
+msgid "Icon: %1"
+msgstr "Ícone: %1"
+
+#: ha_tile_dialog.lua:233
+msgid "Choose icon"
+msgstr "Escolher ícone"
+
+#: ha_tile_dialog.lua:271
+msgid "Remove %1 from the dashboard?"
+msgstr "Remover %1 do painel?"
+
+#: ha_util.lua:168
+msgid "Please enter an entity ID such as light.living_room."
+msgstr "Introduza um ID de entidade, como light.living_room."
+
+#: main.lua:192
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please set your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Bem-vindo ao painel do Home Assistant!\n"
+"Defina o URL e o token do Home Assistant nas definições."
+
+#: main.lua:194
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please confirm your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Bem-vindo ao painel do Home Assistant!\n"
+"Confirme o URL e o token do Home Assistant nas definições."

@@ -18,6 +18,9 @@ local VerticalSpan = require("ui/widget/verticalspan")
 
 -- Tiles never get narrower than this, so they stay easy to tap.
 local MIN_TILE_WIDTH = Screen:scaleBySize(100)
+-- Same gap around the grid, between tiles and between rows.
+local MARGIN = Size.padding.large
+local SPACING = Size.padding.large
 
 ---@class TileGrid
 local TileGrid = InputContainer:extend {
@@ -26,6 +29,7 @@ local TileGrid = InputContainer:extend {
     width = nil, -- defaults to the screen width
 }
 
+--- Build the grid for the initial tiles.
 function TileGrid:init()
     self.tiles = self.tiles or {}
     self:buildGrid()
@@ -38,29 +42,46 @@ function TileGrid:setTiles(tiles)
     self:buildGrid()
 end
 
---- Width of one tile so `cols` tiles and their spacing fill the available width.
-local function tileWidth(available_width, cols, spacing)
-    local width = math.floor((available_width - spacing * (cols - 1)) / cols)
+--- Width of one tile so `cols` tiles and the gaps fill the grid's width.
+---@return number
+function TileGrid:getTileWidth()
+    local available = (self.width or Screen:getWidth()) - 2 * MARGIN
+    local width = math.floor((available - SPACING * (self.cols - 1)) / self.cols)
     return math.max(MIN_TILE_WIDTH, width)
 end
 
+--- How many rows of tiles fit in the given height (at least one).
+--- Measures a sample tile, so it follows the font and icon sizes.
+---@param height number "Height available for the grid"
+---@return number
+function TileGrid:getRowsThatFit(height)
+    local sample = IconTextButton:new {
+        top_text = "Ag",
+        bottom_text = "Ag",
+        width = self:getTileWidth(),
+    }
+    local row_height = sample:getSize().h
+    sample:free()
+    return math.max(1, math.floor((height - 2 * MARGIN + SPACING) / (row_height + SPACING)))
+end
+
+--- (Re)build the grid from `self.tiles`: rows of `cols` tiles with even gaps,
+--- the last row left-aligned. Frees the previous grid's widgets.
 function TileGrid:buildGrid()
     if self[1] then
         self[1]:free()
     end
 
     local width = self.width or Screen:getWidth()
-    -- Same gap around the grid, between tiles and between rows.
-    local margin = Size.padding.large
-    local spacing = Size.padding.large
-    local tile_width = tileWidth(width - 2 * margin, self.cols, spacing)
+    local tile_width = self:getTileWidth()
 
-    local rows = VerticalGroup:new {}
+    -- Left-aligned, so a last row with fewer tiles lines up with the others.
+    local rows = VerticalGroup:new { align = "left" }
     local row = HorizontalGroup:new {}
 
     local function addRow()
         if #rows > 0 then
-            table.insert(rows, VerticalSpan:new { width = spacing })
+            table.insert(rows, VerticalSpan:new { width = SPACING })
         end
         local size = row:getSize()
         table.insert(rows, LeftContainer:new {
@@ -72,7 +93,7 @@ function TileGrid:buildGrid()
 
     for i, tile in ipairs(self.tiles) do
         if #row > 0 then
-            table.insert(row, HorizontalSpan:new { width = spacing })
+            table.insert(row, HorizontalSpan:new { width = SPACING })
         end
         table.insert(row, IconTextButton:new {
             icon = tile.icon,
@@ -95,7 +116,7 @@ function TileGrid:buildGrid()
         width = width,
         background = Blitbuffer.COLOR_WHITE,
         bordersize = 0,
-        padding = margin,
+        padding = MARGIN,
         rows,
     }
     self.dimen = self[1]:getSize()

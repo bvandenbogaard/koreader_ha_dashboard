@@ -1,0 +1,145 @@
+# fr translation of the Home Assistant Dashboard plugin for KOReader.
+# Machine-translated; corrections by native speakers are very welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: ha_dashboard\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+msgid "Home Assistant Dashboard"
+msgstr "Tableau de bord Home Assistant"
+
+#: _meta.lua:13
+msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
+msgstr "Une extension pour KOReader qui permet de contrôler les appareils connectés à Home Assistant."
+
+#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
+msgid "Loading…"
+msgstr "Chargement…"
+
+#: ha_add_tile_dialog.lua:66
+msgid "Error loading states: %1"
+msgstr "Erreur lors du chargement des états : %1"
+
+#: ha_add_tile_dialog.lua:132
+msgid "Add tile"
+msgstr "Ajouter une tuile"
+
+#: ha_client.lua:98
+msgid "Invalid response"
+msgstr "Réponse non valide"
+
+#: ha_client.lua:102
+msgid "Token not accepted, check your token"
+msgstr "Jeton refusé, vérifiez votre jeton"
+
+#: ha_client.lua:105
+msgid "Unexpected API response, check your URL"
+msgstr "Réponse inattendue de l’API, vérifiez votre URL"
+
+#: ha_client.lua:108
+msgid "API not found, check your URL"
+msgstr "API introuvable, vérifiez votre URL"
+
+#: ha_client.lua:115
+msgid "Request failed with status %1"
+msgstr "La requête a échoué avec le statut %1"
+
+#: ha_client.lua:129
+msgid "Host response was not OK, check your URL"
+msgstr "La réponse de l’hôte est incorrecte, vérifiez votre URL"
+
+#: ha_dashboard_dialog.lua:255
+msgid "HA Dashboard offline: %1"
+msgstr "Tableau de bord HA hors ligne : %1"
+
+#: ha_dashboard_dialog.lua:346
+msgid "Couldn't run %1: %2"
+msgstr "Impossible d’exécuter %1 : %2"
+
+#: ha_settings_dialog.lua:37 main.lua:55
+msgid "Home Assistant Dashboard settings"
+msgstr "Paramètres du tableau de bord Home Assistant"
+
+#: ha_settings_dialog.lua:46
+msgid "Long-lived access token"
+msgstr "Jeton d’accès longue durée"
+
+#: ha_settings_dialog.lua:58
+msgid "Test and save"
+msgstr "Tester et enregistrer"
+
+#: ha_settings_dialog.lua:109
+msgid "Testing settings…"
+msgstr "Test des paramètres…"
+
+#: ha_settings_dialog.lua:119
+msgid "Settings are correct and saved!"
+msgstr "Les paramètres sont corrects et enregistrés !"
+
+#: ha_settings_dialog.lua:123
+msgid ""
+"Test failed: %1\n"
+"Use settings anyway?"
+msgstr ""
+"Échec du test : %1\n"
+"Utiliser ces paramètres quand même ?"
+
+#: ha_tile_dialog.lua:82
+msgid "Tile settings"
+msgstr "Paramètres de la tuile"
+
+#: ha_tile_dialog.lua:85
+msgid "Entity ID"
+msgstr "ID de l’entité"
+
+#: ha_tile_dialog.lua:91
+msgid "Label"
+msgstr "Libellé"
+
+#: ha_tile_dialog.lua:93
+msgid "Name shown on the tile"
+msgstr "Nom affiché sur la tuile"
+
+#: ha_tile_dialog.lua:155
+msgid "Tap action: %1"
+msgstr "Au toucher : %1"
+
+#: ha_tile_dialog.lua:169
+msgid "Tap action"
+msgstr "Action au toucher"
+
+#: ha_tile_dialog.lua:183
+msgid "Icon: %1"
+msgstr "Icône : %1"
+
+#: ha_tile_dialog.lua:233
+msgid "Choose icon"
+msgstr "Choisir une icône"
+
+#: ha_tile_dialog.lua:271
+msgid "Remove %1 from the dashboard?"
+msgstr "Retirer %1 du tableau de bord ?"
+
+#: ha_util.lua:168
+msgid "Please enter an entity ID such as light.living_room."
+msgstr "Saisissez un ID d’entité, par exemple light.living_room."
+
+#: main.lua:192
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please set your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Bienvenue dans le tableau de bord Home Assistant !\n"
+"Veuillez définir l’URL et le jeton de Home Assistant dans les paramètres."
+
+#: main.lua:194
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please confirm your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Bienvenue dans le tableau de bord Home Assistant !\n"
+"Veuillez confirmer l’URL et le jeton de Home Assistant dans les paramètres."

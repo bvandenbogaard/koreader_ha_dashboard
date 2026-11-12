@@ -1,26 +1,32 @@
+--[[
+Client for Home Assistant's REST API (https://developers.home-assistant.io/docs/api/rest/):
+states, services and service calls, plus the public files of its web frontend
+used for icons. Every call returns its result, or nil and a translated error
+message; requests time out quickly so an unreachable server doesn't freeze KOReader.
+]]
+
 local http = require("socket.http")
 local ltn12 = require("ltn12")
 local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
 local HAUtil = require("ha_util")
-local _ = require("gettext")
+local _ = require("ha_gettext")
 local T = require("ffi/util").template
 
 -- Keep requests short so an unreachable Home Assistant doesn't freeze the UI.
 local BLOCK_TIMEOUT = 5   -- seconds without receiving any data
 local TOTAL_TIMEOUT = 20  -- seconds for the whole request
 
+---@class HAClient
+---@field base_url string "Home Assistant's URL, e.g. http://homeassistant.local:8123"
+---@field token string "Long-lived access token"
 local HAClient = {}
 HAClient.__index = HAClient
 
----@class HAClient
----@field base_url string "Base URL of the Home Assistant instance"
----@field token string "API token for authentication"
-
---- Constructor for HAClient.
----@param settings table "Settings containing base_url and token"
----@return HAClient "New instance of HAClient"
+--- Create a client for one Home Assistant.
+---@param settings table "{ base_url = ..., token = ... }"
+---@return HAClient
 function HAClient:new(settings)
     local obj = {
         base_url = settings.base_url,
@@ -34,16 +40,16 @@ end
 ---@private
 ---@param method string "HTTP method (GET, POST, etc.)"
 ---@param path string "API endpoint path"
----@param useToken boolean|nil "Whether to use the token for authentication"
+---@param use_token boolean|nil "Whether to send the token"
 ---@param body string|nil "Request body, if applicable"
----@return number "HTTP status code"
+---@return number|string "HTTP status code, or the connection error (e.g. \"timeout\")"
 ---@return string "HTTP response body"
-function HAClient:_request(method, path, useToken, body)
+function HAClient:_request(method, path, use_token, body)
     local url = string.format("%s%s", self.base_url, path)
     local response = {}
     local headers = {}
 
-    if useToken and self.token then
+    if use_token and self.token then
         headers["Authorization"] = "Bearer " .. self.token
     end
 
@@ -82,7 +88,7 @@ end
 ---@param success_callback function|nil "Optional callback for successful responses"
 ---@return table|nil "Parsed response data or nil if an error occurred"
 ---@return string|nil "Error message if an error occurred"
-function HAClient:_handle_response(status, body, success_callback)
+function HAClient:_handleResponse(status, body, success_callback)
     if status == 200 then
         local ok, data = pcall(json.decode, body)
         if ok and type(data) == "table" then
@@ -102,7 +108,8 @@ function HAClient:_handle_response(status, body, success_callback)
         return nil, _("API not found, check your URL")
     elseif type(status) ~= "number" then
         logger.err("HAClient: Connection failed: " .. tostring(status))
-        return nil, T(_("Connection failed: %1"), tostring(status))
+        -- "Connection failed" is shared with KOReader, so it's translated.
+        return nil, _("Connection failed") .. ": " .. tostring(status)
     else
         logger.err("HAClient: Request failed with status " .. tostring(status))
         return nil, T(_("Request failed with status %1"), status)
@@ -129,17 +136,17 @@ end
 function HAClient:getAPIStatus()
     logger.info("HAClient: Checking the availability of the Home Assistant API")
     local status, body = self:_request("GET", "/api/", true)
-    return self:_handle_response(status, body)
+    return self:_handleResponse(status, body)
 end
 
 --- Get all states from Home Assistant.
 ---@return table|nil "Table of entity states indexed by entity ID or nil if not available"
 ---@return string|nil "Error message if the request fails"
 function HAClient:getAllStates()
-    logger.info("HAClient: Getting all states")
+    -- Runs on every poll, so only at debug level.
+    logger.dbg("HAClient: Getting all states")
     local status, body = self:_request("GET", "/api/states", true)
-    return self:_handle_response(status, body, function(data)
-        logger.info(data)
+    return self:_handleResponse(status, body, function(data)
         local states_by_id = {}
         for _, entity in ipairs(data) do
             if entity.entity_id then
@@ -156,7 +163,18 @@ end
 function HAClient:getServices()
     logger.info("HAClient: Getting services")
     local status, resp_body = self:_request("GET", "/api/services", true)
-    return self:_handle_response(status, resp_body)
+    return self:_handleResponse(status, resp_body)
+end
+
+--- Gets a JSON file of Home Assistant's web frontend, such as its icon data.
+--- These files are public, so the token isn't sent.
+---@param path string "e.g. /static/mdi/iconMetadata.json"
+---@return table|nil "Parsed JSON, or nil on failure"
+---@return string|nil "Error message if the request fails"
+function HAClient:getFrontendJson(path)
+    logger.dbg("HAClient: Getting", path)
+    local status, body = self:_request("GET", path, false)
+    return self:_handleResponse(status, body)
 end
 
 --- Gets the sorted service names for one domain (e.g. `toggle`, `turn_on` for `light`).
@@ -181,7 +199,7 @@ function HAClient:callService(domain, service, data)
     logger.info(string.format("HAClient: Calling service '%s.%s' with data: %s", domain, service, json.encode(data)))
     local body = data and json.encode(data) or "{}"
     local status, resp_body = self:_request("POST", string.format("/api/services/%s/%s", domain, service), true, body)
-    return self:_handle_response(status, resp_body)
+    return self:_handleResponse(status, resp_body)
 end
 
 return HAClient

@@ -24,7 +24,7 @@ local TileGrid = require("tilegrid")
 local TitleBar = require("ui/widget/titlebar")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
-local _ = require("gettext")
+local _ = require("ha_gettext")
 local T = require("ffi/util").template
 
 ---@class TileGridMenu
@@ -32,7 +32,7 @@ local TileGridMenu = InputContainer:extend {
     title = "",
     tiles = nil,               -- list of tiles, see the header comment
     cols = 2,
-    perpage = 6,
+    perpage = nil,             -- tiles per page; default: as many rows as fit on screen
     page = 1,
     width = nil,               -- defaults to the screen size
     height = nil,
@@ -41,6 +41,8 @@ local TileGridMenu = InputContainer:extend {
     show_parent = nil,
 }
 
+--- Build the title bar, the grid and the page controls, work out how many tiles
+--- fit on a page, and show the first page.
 function TileGridMenu:init()
     self.tiles = self.tiles or {}
     self.show_parent = self.show_parent or self
@@ -82,7 +84,7 @@ function TileGridMenu:init()
         face = Font:getFace("cfont", 14),
     }
 
-    local page_info = HorizontalGroup:new {
+    self.page_info = HorizontalGroup:new {
         self.page_info_first_chev,
         self.page_info_left_chev,
         HorizontalSpan:new { width = Screen:scaleBySize(32) },
@@ -97,6 +99,12 @@ function TileGridMenu:init()
         cols = self.cols,
         show_parent = self.show_parent,
     }
+
+    if not self.perpage then
+        -- Fill the space between the title bar and the page controls.
+        local grid_height = self.dimen.h - self.title_bar:getHeight() - self.page_info:getSize().h
+        self.perpage = self.cols * self.tile_grid:getRowsThatFit(grid_height)
+    end
 
     self.content_group = VerticalGroup:new {
         align = "left",
@@ -115,7 +123,7 @@ function TileGridMenu:init()
             self.content_group,
             BottomContainer:new {
                 dimen = self.dimen:copy(),
-                page_info,
+                self.page_info,
             },
         },
     }
@@ -170,6 +178,8 @@ end
 function TileGridMenu:updatePagination()
     local paged = self.page_num > 1
     self.page_info_text:setText(paged and T(_("Page %1 of %2"), self.page, self.page_num) or "")
+    -- The text's width changed; HorizontalGroup caches its layout.
+    self.page_info:resetLayout()
 
     for _, chev in ipairs({ self.page_info_first_chev, self.page_info_left_chev }) do
         chev:showHide(paged)
@@ -190,11 +200,21 @@ function TileGridMenu:goToPage(page)
     return true
 end
 
+--- Page button or key: show the next page.
 function TileGridMenu:onNextPage() return self:goToPage(self.page + 1) end
+
+--- Page button or key: show the previous page.
 function TileGridMenu:onPrevPage() return self:goToPage(self.page - 1) end
+
+--- Page button: show the first page.
 function TileGridMenu:onFirstPage() return self:goToPage(1) end
+
+--- Page button: show the last page.
 function TileGridMenu:onLastPage() return self:goToPage(self:getPageCount()) end
 
+--- Gesture: swipe left for the next page, right for the previous one
+--- (mirrored for right-to-left languages).
+---@return boolean|nil "true when the swipe turned the page"
 function TileGridMenu:onSwipe(_arg, ges_ev)
     local direction = BD.flipDirectionIfMirroredUILayout(ges_ev.direction)
     if direction == "west" then
@@ -207,6 +227,8 @@ end
 --- Called when the title bar's left icon is tapped; pass your own on creation.
 function TileGridMenu:onLeftButtonTap() end
 
+--- Close the menu (title bar ✕), calling close_callback first if given.
+---@return boolean "true: the close is handled"
 function TileGridMenu:onClose()
     if self.close_callback then
         self.close_callback()

@@ -1,0 +1,145 @@
+# ru translation of the Home Assistant Dashboard plugin for KOReader.
+# Machine-translated; corrections by native speakers are very welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: ha_dashboard\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+msgid "Home Assistant Dashboard"
+msgstr "Панель Home Assistant"
+
+#: _meta.lua:13
+msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
+msgstr "Плагин для KOReader, позволяющий управлять устройствами, подключёнными к Home Assistant."
+
+#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
+msgid "Loading…"
+msgstr "Загрузка…"
+
+#: ha_add_tile_dialog.lua:66
+msgid "Error loading states: %1"
+msgstr "Ошибка загрузки состояний: %1"
+
+#: ha_add_tile_dialog.lua:132
+msgid "Add tile"
+msgstr "Добавить плитку"
+
+#: ha_client.lua:98
+msgid "Invalid response"
+msgstr "Неверный ответ"
+
+#: ha_client.lua:102
+msgid "Token not accepted, check your token"
+msgstr "Токен не принят, проверьте токен"
+
+#: ha_client.lua:105
+msgid "Unexpected API response, check your URL"
+msgstr "Неожиданный ответ API, проверьте URL"
+
+#: ha_client.lua:108
+msgid "API not found, check your URL"
+msgstr "API не найден, проверьте URL"
+
+#: ha_client.lua:115
+msgid "Request failed with status %1"
+msgstr "Запрос не выполнен, статус %1"
+
+#: ha_client.lua:129
+msgid "Host response was not OK, check your URL"
+msgstr "Ответ сервера некорректен, проверьте URL"
+
+#: ha_dashboard_dialog.lua:255
+msgid "HA Dashboard offline: %1"
+msgstr "Панель HA не в сети: %1"
+
+#: ha_dashboard_dialog.lua:346
+msgid "Couldn't run %1: %2"
+msgstr "Не удалось выполнить %1: %2"
+
+#: ha_settings_dialog.lua:37 main.lua:55
+msgid "Home Assistant Dashboard settings"
+msgstr "Настройки панели Home Assistant"
+
+#: ha_settings_dialog.lua:46
+msgid "Long-lived access token"
+msgstr "Долгосрочный токен доступа"
+
+#: ha_settings_dialog.lua:58
+msgid "Test and save"
+msgstr "Проверить и сохранить"
+
+#: ha_settings_dialog.lua:109
+msgid "Testing settings…"
+msgstr "Проверка настроек…"
+
+#: ha_settings_dialog.lua:119
+msgid "Settings are correct and saved!"
+msgstr "Настройки верны и сохранены!"
+
+#: ha_settings_dialog.lua:123
+msgid ""
+"Test failed: %1\n"
+"Use settings anyway?"
+msgstr ""
+"Проверка не пройдена: %1\n"
+"Всё равно использовать настройки?"
+
+#: ha_tile_dialog.lua:82
+msgid "Tile settings"
+msgstr "Настройки плитки"
+
+#: ha_tile_dialog.lua:85
+msgid "Entity ID"
+msgstr "ID объекта"
+
+#: ha_tile_dialog.lua:91
+msgid "Label"
+msgstr "Подпись"
+
+#: ha_tile_dialog.lua:93
+msgid "Name shown on the tile"
+msgstr "Название на плитке"
+
+#: ha_tile_dialog.lua:155
+msgid "Tap action: %1"
+msgstr "По нажатию: %1"
+
+#: ha_tile_dialog.lua:169
+msgid "Tap action"
+msgstr "Действие по нажатию"
+
+#: ha_tile_dialog.lua:183
+msgid "Icon: %1"
+msgstr "Значок: %1"
+
+#: ha_tile_dialog.lua:233
+msgid "Choose icon"
+msgstr "Выбор значка"
+
+#: ha_tile_dialog.lua:271
+msgid "Remove %1 from the dashboard?"
+msgstr "Удалить %1 с панели?"
+
+#: ha_util.lua:168
+msgid "Please enter an entity ID such as light.living_room."
+msgstr "Введите ID объекта, например light.living_room."
+
+#: main.lua:192
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please set your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Добро пожаловать в панель Home Assistant!\n"
+"Укажите URL и токен Home Assistant в настройках."
+
+#: main.lua:194
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please confirm your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Добро пожаловать в панель Home Assistant!\n"
+"Подтвердите URL и токен Home Assistant в настройках."

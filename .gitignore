@@ -5,6 +5,9 @@ luacov.report.html
 coverage.html
 lcov.info
 
+# Python bytecode (scripts/update-translations.py)
+__pycache__/
+
 # Editor and OS clutter
 *.swp
 *~

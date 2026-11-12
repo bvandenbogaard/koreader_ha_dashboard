@@ -1,3 +1,5 @@
+-- Home Assistant's default icon per domain (device type), for entities without
+-- an icon of their own, in Home Assistant's "mdi:name" form.
 return {
     ai_task = "mdi:star-four-points",
     air_quality = "mdi:air-filter",

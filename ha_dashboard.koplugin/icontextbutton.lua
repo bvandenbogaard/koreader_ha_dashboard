@@ -32,6 +32,8 @@ local IconTextButton  = InputContainer:extend {
     background = Blitbuffer.COLOR_WHITE,
 }
 
+--- Build the tile: icon on the left, the two lines of text on the right, in a
+--- frame of exactly `width`.
 function IconTextButton:init()
     self.icon_widget = IconWidget:new {
         icon = self.icon,
@@ -103,6 +105,8 @@ function IconTextButton:init()
     }
 end
 
+--- Gesture: the tile was tapped.
+---@return boolean "true: the tap is handled"
 function IconTextButton:onTapSelectButton()
     if self.callback then
         self.callback()
@@ -110,6 +114,8 @@ function IconTextButton:onTapSelectButton()
     return true
 end
 
+--- Gesture: the tile was long-pressed.
+---@return boolean "true: the hold is handled"
 function IconTextButton:onHoldSelectButton()
     if self.hold_callback then
         self.hold_callback()

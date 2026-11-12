@@ -1,0 +1,145 @@
+# zh_TW translation of the Home Assistant Dashboard plugin for KOReader.
+# Machine-translated; corrections by native speakers are very welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: ha_dashboard\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+msgid "Home Assistant Dashboard"
+msgstr "Home Assistant 儀表板"
+
+#: _meta.lua:13
+msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
+msgstr "一款 KOReader 外掛程式，可讓你控制連接到 Home Assistant 的裝置。"
+
+#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
+msgid "Loading…"
+msgstr "載入中…"
+
+#: ha_add_tile_dialog.lua:66
+msgid "Error loading states: %1"
+msgstr "載入狀態時發生錯誤：%1"
+
+#: ha_add_tile_dialog.lua:132
+msgid "Add tile"
+msgstr "新增磚塊"
+
+#: ha_client.lua:98
+msgid "Invalid response"
+msgstr "無效的回應"
+
+#: ha_client.lua:102
+msgid "Token not accepted, check your token"
+msgstr "權杖未被接受，請檢查你的權杖"
+
+#: ha_client.lua:105
+msgid "Unexpected API response, check your URL"
+msgstr "非預期的 API 回應，請檢查你的 URL"
+
+#: ha_client.lua:108
+msgid "API not found, check your URL"
+msgstr "找不到 API，請檢查你的 URL"
+
+#: ha_client.lua:115
+msgid "Request failed with status %1"
+msgstr "請求失敗，狀態碼 %1"
+
+#: ha_client.lua:129
+msgid "Host response was not OK, check your URL"
+msgstr "主機回應異常，請檢查你的 URL"
+
+#: ha_dashboard_dialog.lua:255
+msgid "HA Dashboard offline: %1"
+msgstr "HA 儀表板離線：%1"
+
+#: ha_dashboard_dialog.lua:346
+msgid "Couldn't run %1: %2"
+msgstr "無法執行 %1：%2"
+
+#: ha_settings_dialog.lua:37 main.lua:55
+msgid "Home Assistant Dashboard settings"
+msgstr "Home Assistant 儀表板設定"
+
+#: ha_settings_dialog.lua:46
+msgid "Long-lived access token"
+msgstr "長期存取權杖"
+
+#: ha_settings_dialog.lua:58
+msgid "Test and save"
+msgstr "測試並儲存"
+
+#: ha_settings_dialog.lua:109
+msgid "Testing settings…"
+msgstr "正在測試設定…"
+
+#: ha_settings_dialog.lua:119
+msgid "Settings are correct and saved!"
+msgstr "設定正確並已儲存！"
+
+#: ha_settings_dialog.lua:123
+msgid ""
+"Test failed: %1\n"
+"Use settings anyway?"
+msgstr ""
+"測試失敗：%1\n"
+"仍要使用這些設定嗎？"
+
+#: ha_tile_dialog.lua:82
+msgid "Tile settings"
+msgstr "磚塊設定"
+
+#: ha_tile_dialog.lua:85
+msgid "Entity ID"
+msgstr "實體 ID"
+
+#: ha_tile_dialog.lua:91
+msgid "Label"
+msgstr "標籤"
+
+#: ha_tile_dialog.lua:93
+msgid "Name shown on the tile"
+msgstr "磚塊上顯示的名稱"
+
+#: ha_tile_dialog.lua:155
+msgid "Tap action: %1"
+msgstr "點按：%1"
+
+#: ha_tile_dialog.lua:169
+msgid "Tap action"
+msgstr "點按動作"
+
+#: ha_tile_dialog.lua:183
+msgid "Icon: %1"
+msgstr "圖示：%1"
+
+#: ha_tile_dialog.lua:233
+msgid "Choose icon"
+msgstr "選擇圖示"
+
+#: ha_tile_dialog.lua:271
+msgid "Remove %1 from the dashboard?"
+msgstr "要從儀表板移除 %1 嗎？"
+
+#: ha_util.lua:168
+msgid "Please enter an entity ID such as light.living_room."
+msgstr "請輸入實體 ID，例如 light.living_room。"
+
+#: main.lua:192
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please set your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"歡迎使用 Home Assistant 儀表板！\n"
+"請在設定中填寫 Home Assistant 的 URL 和權杖。"
+
+#: main.lua:194
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please confirm your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"歡迎使用 Home Assistant 儀表板！\n"
+"請在設定中確認 Home Assistant 的 URL 和權杖。"

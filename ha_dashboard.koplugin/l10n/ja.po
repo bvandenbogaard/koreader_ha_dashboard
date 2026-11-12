@@ -1,0 +1,145 @@
+# ja translation of the Home Assistant Dashboard plugin for KOReader.
+# Machine-translated; corrections by native speakers are very welcome.
+msgid ""
+msgstr ""
+"Project-Id-Version: ha_dashboard\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:50
+msgid "Home Assistant Dashboard"
+msgstr "Home Assistant ダッシュボード"
+
+#: _meta.lua:13
+msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
+msgstr "Home Assistant に接続されたデバイスを操作できる KOReader 用プラグイン。"
+
+#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
+msgid "Loading…"
+msgstr "読み込み中…"
+
+#: ha_add_tile_dialog.lua:66
+msgid "Error loading states: %1"
+msgstr "状態の読み込みエラー: %1"
+
+#: ha_add_tile_dialog.lua:132
+msgid "Add tile"
+msgstr "タイルを追加"
+
+#: ha_client.lua:98
+msgid "Invalid response"
+msgstr "無効な応答"
+
+#: ha_client.lua:102
+msgid "Token not accepted, check your token"
+msgstr "トークンが受け付けられませんでした。トークンを確認してください"
+
+#: ha_client.lua:105
+msgid "Unexpected API response, check your URL"
+msgstr "予期しない API 応答です。URL を確認してください"
+
+#: ha_client.lua:108
+msgid "API not found, check your URL"
+msgstr "API が見つかりません。URL を確認してください"
+
+#: ha_client.lua:115
+msgid "Request failed with status %1"
+msgstr "リクエストが失敗しました（ステータス %1）"
+
+#: ha_client.lua:129
+msgid "Host response was not OK, check your URL"
+msgstr "ホストの応答が正常ではありません。URL を確認してください"
+
+#: ha_dashboard_dialog.lua:255
+msgid "HA Dashboard offline: %1"
+msgstr "HA ダッシュボードはオフラインです: %1"
+
+#: ha_dashboard_dialog.lua:346
+msgid "Couldn't run %1: %2"
+msgstr "%1 を実行できませんでした: %2"
+
+#: ha_settings_dialog.lua:37 main.lua:55
+msgid "Home Assistant Dashboard settings"
+msgstr "Home Assistant ダッシュボードの設定"
+
+#: ha_settings_dialog.lua:46
+msgid "Long-lived access token"
+msgstr "長期アクセストークン"
+
+#: ha_settings_dialog.lua:58
+msgid "Test and save"
+msgstr "テストして保存"
+
+#: ha_settings_dialog.lua:109
+msgid "Testing settings…"
+msgstr "設定をテスト中…"
+
+#: ha_settings_dialog.lua:119
+msgid "Settings are correct and saved!"
+msgstr "設定は正しく、保存されました！"
+
+#: ha_settings_dialog.lua:123
+msgid ""
+"Test failed: %1\n"
+"Use settings anyway?"
+msgstr ""
+"テストに失敗しました: %1\n"
+"この設定を使用しますか？"
+
+#: ha_tile_dialog.lua:82
+msgid "Tile settings"
+msgstr "タイルの設定"
+
+#: ha_tile_dialog.lua:85
+msgid "Entity ID"
+msgstr "エンティティ ID"
+
+#: ha_tile_dialog.lua:91
+msgid "Label"
+msgstr "ラベル"
+
+#: ha_tile_dialog.lua:93
+msgid "Name shown on the tile"
+msgstr "タイルに表示される名前"
+
+#: ha_tile_dialog.lua:155
+msgid "Tap action: %1"
+msgstr "タップ時: %1"
+
+#: ha_tile_dialog.lua:169
+msgid "Tap action"
+msgstr "タップ時の動作"
+
+#: ha_tile_dialog.lua:183
+msgid "Icon: %1"
+msgstr "アイコン: %1"
+
+#: ha_tile_dialog.lua:233
+msgid "Choose icon"
+msgstr "アイコンを選択"
+
+#: ha_tile_dialog.lua:271
+msgid "Remove %1 from the dashboard?"
+msgstr "%1 をダッシュボードから削除しますか？"
+
+#: ha_util.lua:168
+msgid "Please enter an entity ID such as light.living_room."
+msgstr "light.living_room のようなエンティティ ID を入力してください。"
+
+#: main.lua:192
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please set your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Home Assistant ダッシュボードへようこそ！\n"
+"設定で Home Assistant の URL とトークンを設定してください。"
+
+#: main.lua:194
+msgid ""
+"Welcome to the Home Assistant Dashboard!\n"
+"Please confirm your Home Assistant URL and token in the settings dialog."
+msgstr ""
+"Home Assistant ダッシュボードへようこそ！\n"
+"設定で Home Assistant の URL とトークンを確認してください。"
