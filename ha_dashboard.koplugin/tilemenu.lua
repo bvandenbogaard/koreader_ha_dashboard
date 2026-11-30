@@ -169,8 +169,11 @@ function TileGridMenu:updateItems(target_page)
     self.content_group:resetLayout()
 
     self:updatePagination()
+    -- "partial", like a page turn in the reader: KOReader turns every Nth one into
+    -- a flashing refresh ("Full refresh rate"). With "ui" it never would, and on
+    -- e-ink the ghosting of repeated redraws slowly turns the dashboard gray.
     UIManager:setDirty(self.show_parent, function()
-        return "ui", self.dimen
+        return "partial", self.dimen
     end)
 end
 

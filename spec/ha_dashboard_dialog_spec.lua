@@ -141,6 +141,24 @@ describe("HADashboardDialog connectivity", function()
             assert.are.equal(1, UIManager:taskCount()) -- polls don't pile up
         end)
 
+        it("only redraws on a poll when a state changed, which limits e-ink ghosting", function()
+            local dashboard = open()
+            UIManager:advance(1) -- the first load, and fetching the missing icons
+            local draws = dashboard.menu.draws
+
+            UIManager:advance(3 * POLL)
+            assert.are.equal(draws, dashboard.menu.draws)
+
+            client.states["sensor.temp"] = state("sensor.temp", "21")
+            UIManager:advance(POLL)
+            assert.are.equal(draws + 1, dashboard.menu.draws)
+            assert.are.equal("21", tileTexts(dashboard)["sensor.temp"])
+
+            -- An explicit refresh (e.g. after editing a tile) always redraws.
+            dashboard:refresh()
+            assert.are.equal(draws + 2, dashboard.menu.draws)
+        end)
+
         it("without a network, shows the warning and doesn't try to connect", function()
             fakes.NetworkMgr.connected = false
             local dashboard = open()
@@ -499,6 +517,67 @@ describe("HADashboardDialog connectivity", function()
 
             assert.truthy(UIManager:popupsMatching("Couldn't run toggle")[1])
             assert.are.equal("off", tileTexts(dashboard)["light.desk"])
+        end)
+
+        describe("while Wi-Fi is coming back after waking", function()
+            local function wakeWithoutWifi()
+                local dashboard = open()
+                UIManager:advance(0)
+                dashboard:onSuspend()
+                fakes.NetworkMgr.connected = false
+                fakes.NetworkMgr.pending_connectivity_check = true -- KOReader restoring Wi-Fi
+                dashboard:onResume()
+                return dashboard
+            end
+
+            it("waits for the network instead of failing, then runs the action", function()
+                local dashboard = wakeWithoutWifi()
+
+                deskTile(dashboard).callback()
+                assert.are.equal(0, #client.service_calls)
+                assert.truthy(UIManager:popupsMatching("Waiting for network")[1]) -- the tap shows
+                assert.is_nil(fakes.NetworkMgr.when_connected) -- no "turn on Wi-Fi?" prompt
+
+                client.service_response = { state("light.desk", "on") }
+                fakes.NetworkMgr.connected = true
+                dashboard:onNetworkConnected()
+                assert.are.equal(1, #client.service_calls)
+                assert.are.equal("on", tileTexts(dashboard)["light.desk"])
+                assert.is_nil(UIManager:popupsMatching("Waiting for network")[1])
+            end)
+
+            it("drops the action when Wi-Fi takes too long, or the device sleeps again", function()
+                local dashboard = wakeWithoutWifi()
+                deskTile(dashboard).callback()
+                UIManager:advance(dashboard.pending_action_timeout)
+                fakes.NetworkMgr.connected = true
+                dashboard:onNetworkConnected()
+                assert.are.equal(0, #client.service_calls)
+
+                fakes.NetworkMgr.connected = false
+                dashboard:onSuspend()
+                dashboard:onResume()
+                deskTile(dashboard).callback()
+                dashboard:onSuspend()
+                fakes.NetworkMgr.connected = true
+                dashboard:onResume()
+                dashboard:onNetworkConnected()
+                assert.are.equal(0, #client.service_calls)
+            end)
+        end)
+
+        it("with Wi-Fi off, lets KOReader connect first and runs the action after", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            fakes.NetworkMgr.connected = false
+            fakes.NetworkMgr.pending_connectivity_check = false
+
+            deskTile(dashboard).callback()
+            assert.are.equal(0, #client.service_calls)
+
+            fakes.NetworkMgr.connected = true
+            fakes.NetworkMgr.when_connected()
+            assert.are.equal(1, #client.service_calls)
         end)
     end)
 end)

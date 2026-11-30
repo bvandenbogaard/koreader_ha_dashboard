@@ -27,6 +27,9 @@ local logger = require("logger")
 ---@field on_saved function "Called with a tile to save (added or edited)"
 ---@field on_deleted function "Called with the entity ID of a tile to delete"
 ---@field poll_interval number "Seconds between state refreshes"
+---@field pending_action_timeout number "Seconds a tap waits for Wi-Fi coming back before it's dropped"
+---@field pending_action function|nil "Tapped tile action waiting for NetworkConnected"
+---@field pending_action_task function|nil "Scheduled forgetting of pending_action"
 ---@field wifi_grace_period number "Seconds Wi-Fi gets to reconnect after waking before the warning shows"
 ---@field poll_task function "Scheduled refresh, kept so it can be unscheduled"
 ---@field icon_fetch_task function|nil "Scheduled icon download, if any"
@@ -38,6 +41,7 @@ local logger = require("logger")
 ---@field suspended boolean "The device is asleep; polling waits for Resume"
 ---@field closed boolean "The dashboard was closed; nothing runs any more"
 ---@field shown_states table|nil "The states the tiles show, by entity ID"
+---@field shown_signature string|nil "What the shown states look like, to spot changes"
 ---@field missing_icons table "Icons the tiles are waiting for, as a set"
 local HADashboardDialog = {}
 HADashboardDialog.__index = HADashboardDialog
@@ -53,6 +57,8 @@ function HADashboardDialog:new(main, on_saved, on_deleted)
         on_saved = on_saved,
         on_deleted = on_deleted,
         poll_interval = 30,
+        -- Restoring Wi-Fi after waking can take up to 45 seconds in KOReader.
+        pending_action_timeout = 60,
         wifi_grace_period = 15,
         missing_icons = {},
     }, self)
@@ -78,6 +84,19 @@ local function cancelTask(task)
         UIManager:unschedule(task)
     end
     return nil
+end
+
+--- A string that changes whenever one of the states does. Home Assistant bumps
+--- last_updated on any change, the state itself or one of its attributes.
+---@param entity_states table "Entity states indexed by entity ID"
+---@return string
+local function statesSignature(entity_states)
+    local parts = {}
+    for id, entity in pairs(entity_states) do
+        table.insert(parts, table.concat({ id, tostring(entity.state), tostring(entity.last_updated) }, "\t"))
+    end
+    table.sort(parts)
+    return table.concat(parts, "\n")
 end
 
 --- Show the "waiting for the network" warning, replacing earlier popups.
@@ -140,6 +159,12 @@ function HADashboardDialog:onNetworkConnected()
     self.warning_task = cancelTask(self.warning_task)
     self.network_warning = closePopup(self.network_warning)
     self:refresh()
+    -- A tile tapped while Wi-Fi was coming back runs now.
+    local run = self.pending_action
+    self:_setPendingAction(nil)
+    if run and not self.suspended then
+        run()
+    end
 end
 
 --- KOReader event: the network went down. Pause polling and say so.
@@ -156,6 +181,7 @@ function HADashboardDialog:onSuspend()
     if self.closed then return end
     self.suspended = true
     self:_stopPolling()
+    self:_setPendingAction(nil) -- not after waking up later
     self.warning_task = cancelTask(self.warning_task)
     self.network_warning = closePopup(self.network_warning)
 end
@@ -185,6 +211,7 @@ end
 function HADashboardDialog:_onClose()
     self.closed = true
     self:_stopPolling()
+    self:_setPendingAction(nil)
     self.warning_task = cancelTask(self.warning_task)
     self.network_warning = closePopup(self.network_warning)
     self.error_message = closePopup(self.error_message)
@@ -215,7 +242,7 @@ function HADashboardDialog:_show()
     UIManager:show(self.menu_container)
 
     self.poll_task = function()
-        self:_refreshStates()
+        self:_refreshStates(true)
     end
 
     -- Opened without a network: say so, and start once NetworkConnected arrives.
@@ -242,7 +269,8 @@ end
 
 --- Load the states, update the tiles and schedule the next poll.
 ---@private
-function HADashboardDialog:_refreshStates()
+---@param only_changes boolean|nil "Skip the redraw when no state changed (regular polls)"
+function HADashboardDialog:_refreshStates(only_changes)
     if not self:_canPoll() then
         return
     end
@@ -255,7 +283,11 @@ function HADashboardDialog:_refreshStates()
         self:_showError(T(_("HA Dashboard offline: %1"), err or _("Unspecified error")))
     else
         self.error_message = closePopup(self.error_message)
-        self:_showStates(self:_tileStates(all_states))
+        local states = self:_tileStates(all_states)
+        -- Redrawing an unchanged dashboard only adds e-ink ghosting.
+        if not (only_changes and self.shown_states and statesSignature(states) == self.shown_signature) then
+            self:_showStates(states)
+        end
     end
 
     -- The device may have gone to sleep or offline during the request.
@@ -281,6 +313,7 @@ end
 ---@param entity_states table "Entity states indexed by entity ID"
 function HADashboardDialog:_showStates(entity_states)
     self.shown_states = entity_states
+    self.shown_signature = statesSignature(entity_states)
     self.menu:setTiles(self:_buildTiles(entity_states))
     self:_scheduleIconFetch()
 end
@@ -337,6 +370,50 @@ function HADashboardDialog:_findTile(entity_id)
         if tile.id == entity_id then
             return tile
         end
+    end
+end
+
+--- Run a tapped tile's action now when connected, or else once the network is back,
+--- instead of failing with "host not found" (e.g. right after waking up).
+--- Uses KOReader's runWhenConnected, not runWhenOnline: that one checks a public
+--- host, and while connected without internet it reconnects and drops the action,
+--- while Home Assistant is usually on the local network.
+---@private
+---@param run function
+function HADashboardDialog:_whenConnected(run)
+    if NetworkMgr:isConnected() then
+        run()
+        return
+    end
+    if NetworkMgr.pending_connectivity_check then
+        -- Wi-Fi is already being restored (after waking). Wait for NetworkConnected
+        -- rather than letting KOReader ask to turn on Wi-Fi again.
+        self:_setPendingAction(run)
+        self:_showNetworkWarning()
+        return
+    end
+    -- Wi-Fi is off: KOReader turns it on (or asks to, per its settings) and then runs it.
+    NetworkMgr:runWhenConnected(function()
+        if not self.closed then
+            run()
+        end
+    end)
+end
+
+--- Remember the action to run on NetworkConnected, replacing an earlier one. It's
+--- forgotten after pending_action_timeout: a light switching long after the tap
+--- would be a surprise.
+---@private
+---@param run function|nil "nil forgets the pending action"
+function HADashboardDialog:_setPendingAction(run)
+    self.pending_action = run
+    self.pending_action_task = cancelTask(self.pending_action_task)
+    if run then
+        self.pending_action_task = function()
+            self.pending_action_task = nil
+            self.pending_action = nil
+        end
+        UIManager:scheduleIn(self.pending_action_timeout, self.pending_action_task)
     end
 end
 
@@ -402,7 +479,10 @@ function HADashboardDialog:_buildTiles(entity_states)
             bottom_text = HAUtil.formatState(entity),
             callback = function()
                 if action.domain and action.service then
-                    self:_runAction(action, entity_states)
+                    self:_whenConnected(function()
+                        -- The states shown by then, which may be newer than entity_states.
+                        self:_runAction(action, self.shown_states or entity_states)
+                    end)
                 end
             end,
             hold_callback = function()

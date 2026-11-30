@@ -20,6 +20,10 @@ local T = require("ffi/util").template
 -- Keep requests short so an unreachable Home Assistant doesn't freeze the UI.
 local BLOCK_TIMEOUT = 5   -- seconds without receiving any data
 local TOTAL_TIMEOUT = 20  -- seconds for the whole request
+-- A tapped tile stays inverted and KOReader waits while its service call runs, so
+-- that gets less time. Home Assistant only answers once the service has finished,
+-- which takes a second or two for slow (e.g. cloud) devices.
+local SERVICE_TIMEOUT = 5 -- seconds, both without data and for the whole request
 
 ---@class HAClient
 ---@field base_url string "Home Assistant's URL, e.g. http://homeassistant.local:8123"
@@ -46,9 +50,10 @@ end
 ---@param use_token boolean|nil "Whether to send the token"
 ---@param body string|nil "Request body, if applicable"
 ---@param content_type string|nil "The body's type (default: JSON)"
+---@param timeout number|nil "Seconds for the whole request (default: BLOCK_TIMEOUT without data, TOTAL_TIMEOUT in all)"
 ---@return number|string "HTTP status code, or the connection error (e.g. \"timeout\")"
 ---@return string "HTTP response body"
-function HAClient:_request(method, path, use_token, body, content_type)
+function HAClient:_request(method, path, use_token, body, content_type, timeout)
     local url = string.format("%s%s", self.base_url, path)
     local response = {}
     local headers = {}
@@ -73,7 +78,7 @@ function HAClient:_request(method, path, use_token, body, content_type)
         params.source = ltn12.source.string(body)
     end
 
-    socketutil:set_timeout(BLOCK_TIMEOUT, TOTAL_TIMEOUT)
+    socketutil:set_timeout(math.min(BLOCK_TIMEOUT, timeout or BLOCK_TIMEOUT), timeout or TOTAL_TIMEOUT)
     local ok, result, status = pcall(http.request, params)
     socketutil:reset_timeout()
 
@@ -316,7 +321,8 @@ end
 function HAClient:callService(domain, service, data)
     logger.info(string.format("HAClient: Calling service '%s.%s' with data: %s", domain, service, json.encode(data)))
     local body = data and json.encode(data) or "{}"
-    local status, resp_body = self:_request("POST", string.format("/api/services/%s/%s", domain, service), true, body)
+    local status, resp_body = self:_request("POST", string.format("/api/services/%s/%s", domain, service), true, body,
+        nil, SERVICE_TIMEOUT)
     return self:_handleResponse(status, resp_body)
 end
 

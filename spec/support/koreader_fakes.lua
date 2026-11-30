@@ -105,6 +105,7 @@ local function newTileGridMenu()
     local Menu = widgetClass()
     function Menu:setTiles(tiles)
         self.tiles = tiles
+        self.draws = (self.draws or 0) + 1
     end
     return Menu
 end
@@ -120,6 +121,15 @@ function Fakes.install()
     }
     function fakes.NetworkMgr:isConnected()
         return self.connected
+    end
+    -- Real one: runs now when connected, else turns on Wi-Fi (or asks) and runs it after.
+    -- Here the callback waits in `when_connected` for a test to run it.
+    function fakes.NetworkMgr:runWhenConnected(callback)
+        if self.connected then
+            callback()
+        else
+            self.when_connected = callback
+        end
     end
 
     local TileDialog = {}
