@@ -1,31 +1,45 @@
 --[[
-The dashboard: the user's tiles, with their state, polled from Home Assistant.
+The dashboard: one view of a dashboard made in Home Assistant, as tiles with
+their state (see ha_lovelace.lua for which cards are shown).
 
-Tapping a tile runs its tap action, long-pressing opens its tile settings, and
-＋ opens "Add tile". States are fetched every 30 seconds while the dashboard is
-open, awake and online; sleep and network events pause and resume the polling.
-Icons a tile needs but the device doesn't have yet are fetched after drawing.
+Tapping a tile runs its tap action, long-pressing shows the entity's details,
+and the menu icon chooses another view or dashboard. The view is loaded when the
+dashboard opens, wakes up or reconnects, and kept with the settings so it shows
+when Home Assistant can't be reached. States are fetched every 30 seconds while
+the dashboard is open, awake and online; sleep and network events pause and
+resume the polling. Icons a tile needs but the device doesn't have yet are
+fetched after drawing.
 ]]
 
+local ButtonDialog = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
+local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
 local Screen = require("device").screen
+local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
-local HAAddTileDialog = require("ha_add_tile_dialog")
-local HATileDialog = require("ha_tile_dialog")
+local HALovelace = require("ha_lovelace")
 local HAUtil = require("ha_util")
 local TileGridMenu = require("tilemenu")
 local _ = require("ha_gettext")
 local T = require("ffi/util").template
 local logger = require("logger")
 
+---@class DashboardDefinition
+---@field url_path string|nil "The dashboard; nil for the default one"
+---@field view string|number "The view's key (see HALovelace.views)"
+---@field title string|nil "The view's title, else the dashboard's"
+---@field views table "All views of the dashboard: { { title, key, index } }"
+---@field tiles table "The view's tiles: { { entity_id, name, icon, action } }"
+---@field skipped number "Cards of the view the reader can't show"
+
 ---@class HADashboardDialog
 ---@field main HADashboard "The plugin: settings, client and icons"
 ---@field menu any "The TileGridMenu showing the tiles"
 ---@field menu_container any "Full-screen container the menu is shown in"
----@field on_saved function "Called with a tile to save (added or edited)"
----@field on_deleted function "Called with the entity ID of a tile to delete"
+---@field definition DashboardDefinition|nil "The view shown, as last loaded"
+---@field skipped_noted boolean "The note about cards not shown was given"
 ---@field poll_interval number "Seconds between state refreshes"
 ---@field pending_action_timeout number "Seconds a tap waits for Wi-Fi coming back before it's dropped"
 ---@field pending_action function|nil "Tapped tile action waiting for NetworkConnected"
@@ -37,6 +51,7 @@ local logger = require("logger")
 ---@field loading_message any "\"Loading…\" popup while the first states load"
 ---@field network_warning any "Popup while the network is down and the dashboard is up"
 ---@field error_message any "Popup when Home Assistant can't be reached"
+---@field dashboard_message any "Popup when the dashboard couldn't be loaded; stays until dismissed"
 ---@field offline boolean "The network is down; polling waits for NetworkConnected"
 ---@field suspended boolean "The device is asleep; polling waits for Resume"
 ---@field closed boolean "The dashboard was closed; nothing runs any more"
@@ -46,16 +61,14 @@ local logger = require("logger")
 local HADashboardDialog = {}
 HADashboardDialog.__index = HADashboardDialog
 
---- Open the dashboard and start loading the states.
+--- Open the dashboard and start loading it.
 ---@param main HADashboard "The plugin: settings, client and icons"
----@param on_saved function "Called with a tile to save (added or edited)"
----@param on_deleted function "Called with the entity ID of a tile to delete"
 ---@return HADashboardDialog
-function HADashboardDialog:new(main, on_saved, on_deleted)
+function HADashboardDialog:new(main)
     local obj = setmetatable({
         main = main,
-        on_saved = on_saved,
-        on_deleted = on_deleted,
+        definition = main.settings.data.dashboard_cache,
+        skipped_noted = false,
         poll_interval = 30,
         -- Restoring Wi-Fi after waking can take up to 45 seconds in KOReader.
         pending_action_timeout = 60,
@@ -86,6 +99,20 @@ local function cancelTask(task)
     return nil
 end
 
+--- Whether two plain values (tables of strings, numbers and booleans) are the same.
+local function sameValue(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return a == b
+    end
+    for k, v in pairs(a) do
+        if not sameValue(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
 --- A string that changes whenever one of the states does. Home Assistant bumps
 --- last_updated on any change, the state itself or one of its attributes.
 ---@param entity_states table "Entity states indexed by entity ID"
@@ -97,6 +124,13 @@ local function statesSignature(entity_states)
     end
     table.sort(parts)
     return table.concat(parts, "\n")
+end
+
+--- The title for the dashboard's title bar.
+---@param definition DashboardDefinition|nil
+---@return string
+local function titleOf(definition)
+    return definition and definition.title or _("Home Assistant Dashboard")
 end
 
 --- Show the "waiting for the network" warning, replacing earlier popups.
@@ -215,6 +249,7 @@ function HADashboardDialog:_onClose()
     self.warning_task = cancelTask(self.warning_task)
     self.network_warning = closePopup(self.network_warning)
     self.error_message = closePopup(self.error_message)
+    self.dashboard_message = closePopup(self.dashboard_message)
     self.loading_message = closePopup(self.loading_message)
     UIManager:close(self.menu_container)
     -- Stop receiving network and sleep events once the dashboard is gone.
@@ -223,18 +258,18 @@ function HADashboardDialog:_onClose()
     end
 end
 
---- Show the (still empty) dashboard and start loading the states.
+--- Show the (still empty) dashboard and start loading it.
 ---@private
 function HADashboardDialog:_show()
     self.menu_container = CenterContainer:new {
         dimen = Screen:getSize(),
     }
     self.menu = TileGridMenu:new {
-        title = _("Home Assistant Dashboard"),
+        title = titleOf(self.definition),
         show_parent = self.menu_container,
-        title_bar_left_icon = "plus",
+        title_bar_left_icon = "appbar.menu",
         onLeftButtonTap = function()
-            HAAddTileDialog:new(self.main, self.on_saved)
+            self:_chooseView()
         end,
         close_callback = function() self:_onClose() end,
     }
@@ -255,15 +290,94 @@ function HADashboardDialog:_show()
     self.loading_message = InfoMessage:new { text = _("Loading…") }
     UIManager:show(self.loading_message)
     -- Load in the next UI tick, so the empty dashboard and loading message show first.
-    UIManager:scheduleIn(0, self.poll_task)
+    UIManager:scheduleIn(0, function() self:refresh() end)
 end
 
---- Reload the states and redraw now, e.g. after a tile was added or changed.
---- The regular polling restarts from here; nothing happens while asleep, offline or closed.
+--- Reload the view and its states and redraw now, e.g. on waking or after choosing
+--- another view. The regular polling restarts from here; nothing happens while
+--- asleep, offline or closed.
 function HADashboardDialog:refresh()
     self:_stopPolling()
     if self:_canPoll() then
+        self:_loadDefinition()
         self:_refreshStates()
+    end
+end
+
+--- The chosen view, freshly loaded from Home Assistant.
+---@private
+---@return DashboardDefinition|nil
+---@return string|nil "Why it couldn't be loaded, translated"
+---@return boolean|nil "True when Home Assistant couldn't be reached (or refused), rather than the dashboard being unusable"
+function HADashboardDialog:_fetchDefinition()
+    local settings = self.main.settings.data
+    local config, err, code = self.main.client:getDashboardConfig(settings.dashboard)
+    if config == nil and code ~= "config_not_found" then
+        return nil, T(_("Couldn't load the dashboard: %1"), err or _("Unspecified error")), code == nil
+    end
+    if config == nil or HALovelace.isGenerated(config) then
+        return nil, _("Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon.")
+    end
+    local view, key = HALovelace.findView(config, settings.view)
+    if not view then
+        return nil, _("This dashboard has no views yet.")
+    end
+    local tiles, skipped = HALovelace.viewTiles(view)
+    return {
+        url_path = settings.dashboard,
+        view = key,
+        title = view.title or config.title,
+        views = HALovelace.views(config),
+        tiles = tiles,
+        skipped = skipped,
+    }
+end
+
+--- Whether a definition is of the dashboard and view chosen in the settings.
+---@private
+---@param definition DashboardDefinition|nil
+---@return boolean
+function HADashboardDialog:_isChosen(definition)
+    local settings = self.main.settings.data
+    return definition ~= nil and definition.url_path == settings.dashboard
+        and (settings.view == nil or definition.view == settings.view)
+end
+
+--- Load the chosen view; when that fails, keep showing the last one loaded of it.
+---@private
+function HADashboardDialog:_loadDefinition()
+    local definition, err, unreachable = self:_fetchDefinition()
+    if not definition and unreachable and self:_isChosen(self.definition) then
+        -- The last view loaded shows; the states request reports the connection problem.
+        logger.warn("HADashboard: dashboard not loaded, showing the saved one:", err)
+        return
+    end
+    self.dashboard_message = closePopup(self.dashboard_message)
+    if not definition then
+        logger.warn("HADashboard: dashboard not loaded:", err)
+        if not self:_isChosen(self.definition) then
+            -- Not the tiles of the view shown before: they'd seem to belong to this one.
+            self.definition = nil
+            self.shown_states, self.shown_signature = nil, nil
+            self.menu:setTitle(titleOf(nil))
+            self.menu:setTiles({})
+        end
+        -- Apart from error_message, which the next successful poll closes.
+        self.dashboard_message = InfoMessage:new { text = err, icon = "notice-warning" }
+        UIManager:show(self.dashboard_message)
+        return
+    end
+    if not sameValue(definition, self.main.settings.data.dashboard_cache) then
+        self.main:saveDashboardCache(definition)
+    end
+    self.definition = definition
+    self.menu:setTitle(titleOf(definition))
+    if definition.skipped > 0 and not self.skipped_noted then
+        self.skipped_noted = true
+        UIManager:show(InfoMessage:new {
+            text = T(_("Cards on this view the reader can't show: %1"), definition.skipped),
+            timeout = 4,
+        })
     end
 end
 
@@ -302,8 +416,8 @@ end
 ---@return table "Entity states indexed by entity ID"
 function HADashboardDialog:_tileStates(all_states)
     local states = {}
-    for _, tile in ipairs(self.main.settings.data.tiles or {}) do
-        states[tile.id] = all_states[tile.id]
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        states[tile.entity_id] = all_states[tile.entity_id]
     end
     return states
 end
@@ -345,11 +459,10 @@ end
 --- The best icon available now for an entity's tile, noting better ones still to fetch.
 ---@private
 ---@param entity table "Entity state object from the Home Assistant API"
----@param chosen string|nil "Icon chosen in the tile settings"
----@param domain string|nil "Domain of the tile's tap action"
+---@param chosen string|nil "Icon set on the card"
 ---@return string
-function HADashboardDialog:_tileIcon(entity, chosen, domain)
-    local candidates = self.main.icons:candidatesFor(entity, domain)
+function HADashboardDialog:_tileIcon(entity, chosen)
+    local candidates = self.main.icons:candidatesFor(entity)
     local preferred = { chosen }
     for i = 1, HAUtil.ICON_CANDIDATES do
         preferred[i + 1] = candidates[i]
@@ -359,18 +472,6 @@ function HADashboardDialog:_tileIcon(entity, chosen, domain)
         self.missing_icons[name] = true
     end
     return icon
-end
-
---- The saved tile for an entity, if any.
----@private
----@param entity_id string
----@return table|nil "{ id, label, icon, action = { domain, service, data } }"
-function HADashboardDialog:_findTile(entity_id)
-    for _, tile in ipairs(self.main.settings.data.tiles or {}) do
-        if tile.id == entity_id then
-            return tile
-        end
-    end
 end
 
 --- Run a tapped tile's action now when connected, or else once the network is back,
@@ -417,14 +518,41 @@ function HADashboardDialog:_setPendingAction(run)
     end
 end
 
+--- A tile was tapped: ask first when the card wants a confirmation, then run its
+--- action as soon as there's a network.
+---@private
+---@param tile table "A tile of the definition"
+---@param name string "The name the tile shows"
+function HADashboardDialog:_tapTile(tile, name)
+    local function run()
+        self:_whenConnected(function()
+            self:_runAction(tile.action)
+        end)
+    end
+    if not tile.action.confirm then
+        run()
+        return
+    end
+    UIManager:show(ConfirmBox:new {
+        text = type(tile.action.confirm) == "string" and tile.action.confirm
+            or T(_("Run the action of %1?"), name),
+        ok_callback = run,
+    })
+end
+
 --- Run a tile's tap action and show the states Home Assistant sends back.
 ---@private
----@param action table "{ domain, service, data }"
----@param entity_states table "Entity states indexed by entity ID; updated in place"
-function HADashboardDialog:_runAction(action, entity_states)
-    local changed, err = self.main.client:callService(action.domain, action.service, action.data)
+---@param action table "{ toggle = true, entity_id } or { domain, service, data }"
+function HADashboardDialog:_runAction(action)
+    local entity_states = self.shown_states or {}
+    local domain, service, data = action.domain, action.service, action.data
+    if action.toggle then
+        local entity = entity_states[action.entity_id]
+        domain, service, data = HALovelace.toggleCall(action.entity_id, entity and entity.state)
+    end
+    local changed, err = self.main.client:callService(domain, service, data)
     if changed == nil then
-        self:_showError(T(_("Couldn't run %1: %2"), action.service, err or _("Unspecified error")))
+        self:_showError(T(_("Couldn't run %1: %2"), service, err or _("Unspecified error")))
         return
     end
     if type(changed) == "table" then
@@ -439,30 +567,78 @@ function HADashboardDialog:_runAction(action, entity_states)
     self:_showStates(entity_states)
 end
 
---- Open the tile settings to change a tile's label, icon or tap action, or delete it.
+--- Show an entity's state and attributes, as a stand-in for Home Assistant's more-info.
 ---@private
 ---@param entity table "Entity state object from the Home Assistant API"
----@param tile table "The saved tile"
-function HADashboardDialog:_editTile(entity, tile)
-    local action = tile.action or {}
-    local domain = action.domain or HAUtil.domainOf(entity.entity_id)
-    local services, err = self.main.client:getServiceNames(domain)
-    if not services then
-        logger.err("HADashboard: failed to get services:", err)
-    end
-    HATileDialog:new({
-        entity_id = entity.entity_id,
-        name = HAUtil.entityName(entity),
-        label = tile.label,
-        icon = tile.icon,
-        default_icon = (self.main.icons:resolve(self.main.icons:candidatesFor(entity, domain))),
-        icons = self.main.icons,
-        service = action.service,
-        data = action.data,
-    }, services, self.on_saved, self.on_deleted)
+---@param name string "The name the tile shows"
+function HADashboardDialog:_showDetails(entity, name)
+    UIManager:show(TextViewer:new {
+        title = name,
+        text = HAUtil.entityDetails(entity),
+    })
 end
 
---- The tiles for the menu, sorted by the text they show.
+--- The menu icon: choose another view of this dashboard, or another dashboard.
+---@private
+function HADashboardDialog:_chooseView()
+    local dialog
+    local buttons = {}
+    local definition = self.definition
+    for _i, view in ipairs(definition and definition.views or {}) do -- not `_`: that's gettext
+        local title = view.title or T(_("View %1"), view.index)
+        table.insert(buttons, { {
+            text = view.key == definition.view and ("✓ " .. title) or title,
+            callback = function()
+                UIManager:close(dialog)
+                self.main:chooseView(definition.url_path, view.key)
+            end,
+        } })
+    end
+    table.insert(buttons, { {
+        text = _("Other dashboard…"),
+        callback = function()
+            UIManager:close(dialog)
+            self:_whenConnected(function() self:_chooseDashboard() end)
+        end,
+    } })
+    dialog = ButtonDialog:new {
+        title = _("Show"),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
+end
+
+--- Choose one of the user's dashboards in Home Assistant; its first view shows.
+---@private
+function HADashboardDialog:_chooseDashboard()
+    local dashboards, err = self.main.client:getDashboards()
+    if not dashboards then
+        self:_showError(T(_("Couldn't load the dashboards: %1"), err or _("Unspecified error")))
+        return
+    end
+    local current = self.main.settings.data.dashboard or "lovelace"
+    local dialog
+    local buttons = {}
+    for _i, dashboard in ipairs(dashboards) do -- not `_`: that's gettext
+        -- Home Assistant's default dashboard has no title of its own.
+        local title = dashboard.title or _("Overview")
+        table.insert(buttons, { {
+            text = dashboard.url_path == current and ("✓ " .. title) or title,
+            callback = function()
+                UIManager:close(dialog)
+                local url_path = dashboard.url_path ~= "lovelace" and dashboard.url_path or nil
+                self.main:chooseView(url_path, nil)
+            end,
+        } })
+    end
+    dialog = ButtonDialog:new {
+        title = _("Dashboard"),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
+end
+
+--- The tiles for the menu, in the dashboard's order.
 ---@private
 ---@param entity_states table "Entity states indexed by entity ID"
 ---@return table "Tiles for TileGridMenu"
@@ -470,28 +646,27 @@ function HADashboardDialog:_buildTiles(entity_states)
     local tiles = {}
     self.missing_icons = {}
 
-    for _, entity in pairs(entity_states) do
-        local tile = self:_findTile(entity.entity_id) or {}
-        local action = tile.action or {}
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        -- An entity Home Assistant doesn't have (any more) shows as unavailable.
+        local entity = entity_states[tile.entity_id]
+            or { entity_id = tile.entity_id, state = HAUtil.State.UNAVAILABLE, attributes = {} }
+        local name = tile.name or HAUtil.entityName(entity)
         table.insert(tiles, {
-            icon = self:_tileIcon(entity, tile.icon, action.domain),
-            top_text = tile.label or HAUtil.entityName(entity),
+            icon = self:_tileIcon(entity, tile.icon),
+            top_text = name,
             bottom_text = HAUtil.formatState(entity),
             callback = function()
-                if action.domain and action.service then
-                    self:_whenConnected(function()
-                        -- The states shown by then, which may be newer than entity_states.
-                        self:_runAction(action, self.shown_states or entity_states)
-                    end)
+                if tile.action then
+                    self:_tapTile(tile, name)
                 end
             end,
             hold_callback = function()
-                self:_editTile(entity, tile)
+                self:_showDetails(entity, name)
             end,
         })
     end
 
-    return HAUtil.sortItemsByText(tiles, "top_text")
+    return tiles
 end
 
 return HADashboardDialog

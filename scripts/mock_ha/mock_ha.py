@@ -12,7 +12,10 @@ Serves the parts of Home Assistant the plugin uses, with a fictional home
                                     Assistant would       (token needed)
     GET  /api/websocket             the WebSocket API, with login and the
                                     frontend/get_icons command for entity icons
-                                    (data/entity_icons.json), and
+                                    (data/entity_icons.json), get_panels and
+                                    lovelace/config for the dashboards
+                                    (data/dashboards.json; "energy-overview" is
+                                    one Home Assistant generates itself), and
                                     auth/long_lived_access_token
     POST /auth/login_flow[/<id>]    logging in with a username and password:
                                     "demo"/"demo", or "mfa"/"mfa" with the
@@ -70,6 +73,7 @@ class MockHome:
         self.start_states = load_json("entities.json")
         self.services = load_json("services.json")
         self.entity_icons = load_json("entity_icons.json")
+        self.dashboards = load_json("dashboards.json")
         self.outage = False
         self.reset()
 
@@ -80,6 +84,29 @@ class MockHome:
             entity.update(last_changed=stamp, last_updated=stamp,
                           context={"id": "mock", "parent_id": None, "user_id": None})
             self.states[entity["entity_id"]] = entity
+
+    def panels(self):
+        """The frontend panels (WebSocket get_panels): one per dashboard, plus a map."""
+        panels = {"map": {"component_name": "map", "url_path": "map", "title": "Map", "icon": "mdi:map",
+                          "config": None, "require_admin": False}}
+        for url_path, config in self.dashboards.items():
+            default = url_path == "lovelace"
+            panels[url_path] = {"component_name": "lovelace", "url_path": url_path,
+                                "title": None if default else config.get("title"),
+                                "icon": None if default else "mdi:view-dashboard",
+                                "config": None if default else {"mode": "storage"},
+                                "require_admin": False}
+        return panels
+
+    def dashboard(self, url_path):
+        """A dashboard's configuration (WebSocket lovelace/config): (config, error code, message)."""
+        config = self.dashboards.get(url_path or "lovelace")
+        if config is None:
+            return None, "config_not_found", f"Unknown config specified: {url_path}"
+        if "strategy" in config:
+            # Home Assistant generates this one; there's no stored configuration.
+            return None, "config_not_found", "No config found."
+        return config, None, None
 
     def services_response(self):
         return [{"domain": domain, "services": {name: {"name": name, "fields": {}} for name in names}}
@@ -324,6 +351,16 @@ class Handler(BaseHTTPRequestHandler):
             if msg.get("type") == "frontend/get_icons" and msg.get("category") == "entity_component":
                 self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
                                "result": {"resources": self.home.entity_icons}})
+            elif msg.get("type") == "get_panels":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": self.home.panels()})
+            elif msg.get("type") == "lovelace/config":
+                config, code, message = self.home.dashboard(msg.get("url_path"))
+                if config is not None:
+                    self._ws_send({"id": msg.get("id"), "type": "result", "success": True, "result": config})
+                else:
+                    self._ws_send({"id": msg.get("id"), "type": "result", "success": False,
+                                   "error": {"code": code, "message": message}})
             elif msg.get("type") == "auth/long_lived_access_token":
                 token, err = self.auth.create_long_lived(msg.get("client_name"), msg.get("lifespan"))
                 if token:

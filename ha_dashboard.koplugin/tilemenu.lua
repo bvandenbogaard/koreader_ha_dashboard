@@ -36,7 +36,7 @@ local TileGridMenu = InputContainer:extend {
     page = 1,
     width = nil,               -- defaults to the screen size
     height = nil,
-    title_bar_left_icon = nil, -- e.g. "plus"; tapping it calls onLeftButtonTap
+    title_bar_left_icon = nil, -- e.g. "appbar.menu"; tapping it calls onLeftButtonTap
     close_callback = nil,
     show_parent = nil,
 }
@@ -151,6 +151,15 @@ end
 function TileGridMenu:setTiles(tiles)
     self.tiles = tiles or {}
     self:updateItems()
+end
+
+--- Change the text in the title bar.
+---@param title string
+function TileGridMenu:setTitle(title)
+    if title ~= self.title then
+        self.title = title
+        self.title_bar:setTitle(title)
+    end
 end
 
 --- Redraw the tiles of the given page (default: the current one).

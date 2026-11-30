@@ -39,8 +39,23 @@ local function fakeClient()
         end
         return self.service_response or {}
     end
-    function client:getServiceNames()
-        return { "toggle" }
+    -- The dashboard made in Home Assistant: a view with a light and a sensor.
+    -- `dashboard_error` (and `dashboard_code`) make loading it fail.
+    client.dashboard = { views = { { title = "Home", path = "home", cards = {
+        { type = "tile", entity = "light.desk" },
+        { type = "entity", entity = "sensor.temp" },
+    } } } }
+    client.dashboard_loads = 0
+    function client:getDashboardConfig(url_path)
+        self.dashboard_loads = self.dashboard_loads + 1
+        self.dashboard_url_path = url_path
+        if self.down or self.dashboard_error then
+            return nil, self.dashboard_error or self.error, self.dashboard_code
+        end
+        return self.dashboard
+    end
+    function client:getDashboards()
+        return { { url_path = "lovelace" }, { url_path = "e-reader", title = "E-reader" } }
     end
     -- Home Assistant's frontend icon data, with one icon the plugin doesn't ship.
     client.icon_requests = 0
@@ -69,14 +84,20 @@ local function fakeMain(client, cache_dir)
             cache_dir = cache_dir,
             shipped_dir = cache_dir .. "/none", -- the plugin ships no icons
         },
-        settings = {
-            data = {
-                tiles = {
-                    { id = "light.desk", action = { domain = "light", service = "toggle", data = { entity_id = "light.desk" } } },
-                    { id = "sensor.temp" },
-                },
-            },
-        },
+        settings = { data = {} },
+        -- As the plugin's own (main.lua), minus writing the settings file.
+        saveDashboardCache = function(self, definition)
+            self.settings.data.dashboard_cache = definition
+            self.cache_saves = (self.cache_saves or 0) + 1
+        end,
+        chooseView = function(self, url_path, view)
+            self.settings.data.dashboard = url_path
+            self.settings.data.view = view
+            self.settings.data.dashboard_cache = nil
+            if self.dashboard_dialog then
+                self.dashboard_dialog:refresh()
+            end
+        end,
     }
 end
 
@@ -417,8 +438,8 @@ describe("HADashboardDialog connectivity", function()
             end
         end
 
-        it("uses a chosen icon instead of the entity's own", function()
-            main.settings.data.tiles[1].icon = "mdi:robot" -- downloaded earlier
+        it("uses the card's icon instead of the entity's own", function()
+            client.dashboard.views[1].cards[1].icon = "mdi:robot" -- downloaded earlier
             local dashboard = open()
             UIManager:advance(0)
             assert.are.equal("mdi:robot", tileIcon(dashboard, "light.desk").icon)
@@ -475,15 +496,127 @@ describe("HADashboardDialog connectivity", function()
             assert.are.equal(0, client.icon_requests)
         end)
 
-        it("passes the chosen and the entity's own icon to the tile settings", function()
-            main.settings.data.tiles[1].icon = "mdi:lamp"
+    end)
+
+    describe("the dashboard from Home Assistant", function()
+        local function names(dashboard)
+            local result = {}
+            for i, tile in ipairs(dashboard.menu.tiles or {}) do result[i] = tile.top_text end
+            return result
+        end
+
+        it("shows the view's cards in their order, titled after the view", function()
+            client.dashboard.views[1].cards = {
+                { type = "entity", entity = "sensor.temp", name = "Temperature" },
+                { type = "tile", entity = "light.desk" },
+            }
             local dashboard = open()
             UIManager:advance(0)
-            tileIcon(dashboard, "light.desk").hold_callback()
+            assert.are.same({ "Temperature", "light.desk" }, names(dashboard))
+            assert.are.equal("Home", dashboard.menu.title)
+        end)
 
-            local settings = fakes.opened_tile_dialogs[1].settings
-            assert.are.equal("mdi:lamp", settings.icon)
-            assert.are.equal("mdi:lightbulb", settings.default_icon) -- the light domain's icon
+        it("shows an entity Home Assistant doesn't have as unavailable", function()
+            table.insert(client.dashboard.views[1].cards, { type = "tile", entity = "light.gone" })
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.are.equal("unavailable", tileTexts(dashboard)["light.gone"])
+        end)
+
+        it("keeps the view as loaded, and shows that one while the dashboard can't be loaded", function()
+            local first = open()
+            UIManager:advance(0)
+            first.menu.close_callback()
+            assert.are.equal(1, main.cache_saves)
+
+            client.dashboard_error = "Connection failed: timeout"
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.are.same({ ["light.desk"] = "off", ["sensor.temp"] = "20" }, tileTexts(dashboard))
+            assert.is_nil(UIManager:popupsMatching("Couldn't load the dashboard")[1])
+
+            client.dashboard_error = nil
+            dashboard:refresh()
+            assert.are.equal(1, main.cache_saves) -- unchanged, so not written again
+        end)
+
+        it("says so when the dashboard can't be loaded and none was loaded before", function()
+            client.dashboard_error = "Connection failed: timeout"
+            open()
+            UIManager:advance(0)
+            assert.truthy(UIManager:popupsMatching("Couldn't load the dashboard")[1])
+        end)
+
+        it("explains a dashboard Home Assistant makes by itself", function()
+            client.dashboard_error, client.dashboard_code = "No config found.", "config_not_found"
+            open()
+            UIManager:advance(0)
+            assert.truthy(UIManager:popupsMatching("makes this dashboard by itself")[1])
+        end)
+
+        it("doesn't leave the previous view's tiles under the error of a chosen dashboard that fails", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            client.dashboard_error, client.dashboard_code = "No config found.", "config_not_found"
+            main:chooseView("energy", nil)
+            assert.are.same({}, dashboard.menu.tiles)
+            assert.are.equal("Home Assistant Dashboard", dashboard.menu.title)
+            assert.truthy(UIManager:popupsMatching("makes this dashboard by itself")[1])
+
+            UIManager:advance(POLL) -- polling goes on without tiles
+            assert.are.same({}, dashboard.menu.tiles)
+        end)
+
+        it("says once how many cards it can't show", function()
+            table.insert(client.dashboard.views[1].cards, { type = "history-graph", entities = { "sensor.temp" } })
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.truthy(UIManager:popupsMatching("can't show: 1")[1])
+            UIManager:advance(5) -- the note times out (in KOReader)
+            UIManager.shown = {}
+            dashboard:refresh()
+            assert.is_nil(UIManager:popupsMatching("can't show")[1])
+        end)
+
+        it("shows the entity's details on a long press", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            dashboard.menu.tiles[2].hold_callback()
+            assert.truthy(UIManager:popupsMatching("State: 20")[1])
+        end)
+
+        it("asks first when the card's action wants a confirmation", function()
+            client.dashboard.views[1].cards[1].icon_tap_action = { action = "toggle", confirmation = { text = "Sure?" } }
+            local dashboard = open()
+            UIManager:advance(0)
+            dashboard.menu.tiles[1].callback()
+            assert.are.equal(0, #client.service_calls)
+
+            UIManager:popupsMatching("Sure?")[1].ok_callback()
+            assert.are.equal(1, #client.service_calls)
+        end)
+
+        it("switches to another view or dashboard from the menu icon", function()
+            table.insert(client.dashboard.views, { title = "Sensors", cards = { { type = "entity", entity = "sensor.temp" } } })
+            local dashboard = open()
+            UIManager:advance(0)
+
+            dashboard.menu.onLeftButtonTap()
+            local menu = UIManager.shown[#UIManager.shown]
+            assert.are.equal("✓ Home", menu.buttons[1][1].text)
+            assert.are.equal("Sensors", menu.buttons[2][1].text)
+            menu.buttons[2][1].callback()
+            assert.are.equal(2, main.settings.data.view)
+            assert.are.equal("Sensors", dashboard.menu.title)
+            assert.are.same({ "sensor.temp" }, names(dashboard))
+
+            dashboard.menu.onLeftButtonTap()
+            UIManager.shown[#UIManager.shown].buttons[3][1].callback() -- Other dashboard…
+            local dashboards = UIManager.shown[#UIManager.shown]
+            assert.are.equal("✓ Overview", dashboards.buttons[1][1].text)
+            dashboards.buttons[2][1].callback()
+            assert.are.equal("e-reader", client.dashboard_url_path)
+            assert.is_nil(main.settings.data.view)
         end)
     end)
 

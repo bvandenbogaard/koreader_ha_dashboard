@@ -1,7 +1,7 @@
 --[[
 Helpers without any user interface, shared by the plugin's dialogs: entity
-names, states and icons, the tiles saved in the settings, and the tile dialog's
-input. Kept free of KOReader widgets, so they can be unit-tested.
+names, states, details and icons, and the settings' server URL. Kept free of
+KOReader widgets, so they can be unit-tested.
 ]]
 
 local domain_icons = require("domain_icons")
@@ -76,6 +76,54 @@ function HAUtil.formatState(entity)
     return state
 end
 
+--- An attribute value as text: lists joined with commas, other tables left out.
+local function attributeText(value)
+    if type(value) ~= "table" then
+        return tostring(value)
+    end
+    local parts = {}
+    for _, item in ipairs(value) do
+        if type(item) ~= "table" then
+            table.insert(parts, tostring(item))
+        end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
+--- An entity's state, when it last changed and its attributes, one per line:
+--- the reader's stand-in for Home Assistant's "more info" dialog.
+---@param entity table "Entity state object from the Home Assistant API"
+---@return string
+function HAUtil.entityDetails(entity)
+    local lines = {
+        _("State") .. ": " .. HAUtil.formatState(entity),
+    }
+    if type(entity.last_changed) == "string" then
+        -- e.g. 2026-11-30T10:20:31.123+00:00 -> 2026-11-30 10:20 (UTC, as Home Assistant sends it)
+        local date, time = entity.last_changed:match("^(%d+%-%d+%-%d+)T(%d+:%d+)")
+        table.insert(lines, _("Last changed") .. ": " .. (date and (date .. " " .. time .. " UTC") or entity.last_changed))
+    end
+    table.insert(lines, entity.entity_id or "")
+
+    local names = {}
+    for name in pairs(type(entity.attributes) == "table" and entity.attributes or {}) do
+        if name ~= "friendly_name" then
+            table.insert(names, name)
+        end
+    end
+    table.sort(names)
+    if #names > 0 then
+        table.insert(lines, "")
+    end
+    for _, name in ipairs(names) do
+        local text = attributeText(entity.attributes[name])
+        if text then
+            table.insert(lines, name .. ": " .. text)
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
 --- The icon an icon rule gives for a state: { default = icon, state = { [state] = icon } }.
 ---@param rule table|nil
 ---@param state string|nil
@@ -115,126 +163,5 @@ end
 
 --- How many candidates entityIconCandidates returns.
 HAUtil.ICON_CANDIDATES = 4
-
-
---- Sort menu items alphabetically by a text field, in place.
----@param item_table table "List of menu items"
----@param field string|nil "Field to sort on (default: `text`; dashboard tiles use `top_text`)"
----@return table "The same, now sorted, item table"
-function HAUtil.sortItemsByText(item_table, field)
-    field = field or "text"
-    table.sort(item_table, function(a, b)
-        return (a[field] or "") < (b[field] or "")
-    end)
-    return item_table
-end
-
---- The entities whose name or entity ID contains the query (ignoring case),
---- sorted by name; an empty query matches all.
----@param states table|nil "Entity states indexed by entity ID"
----@param query string|nil
----@return table "List of entity states"
-function HAUtil.filterEntities(states, query)
-    query = (query or ""):lower()
-    local found = {}
-    for _, entity in pairs(states or {}) do
-        local name = HAUtil.entityName(entity) or ""
-        if query == ""
-            or name:lower():find(query, 1, true)
-            or (entity.entity_id or ""):lower():find(query, 1, true) then
-            table.insert(found, entity)
-        end
-    end
-    table.sort(found, function(a, b)
-        local name_a, name_b = HAUtil.entityName(a):lower(), HAUtil.entityName(b):lower()
-        if name_a ~= name_b then
-            return name_a < name_b
-        end
-        return a.entity_id < b.entity_id
-    end)
-    return found
-end
-
---- List the service names Home Assistant offers for one domain, sorted.
----@param services table "Response of /api/services: a list of { domain = ..., services = { name = ... } }"
----@param domain string|nil "Domain such as `light` or `switch`"
----@return table "Sorted list of service names; empty when the domain is unknown"
-function HAUtil.serviceNamesForDomain(services, domain)
-    local names = {}
-    for _, entry in ipairs(services or {}) do
-        if entry.domain == domain and type(entry.services) == "table" then
-            for name in pairs(entry.services) do
-                table.insert(names, name)
-            end
-        end
-    end
-    table.sort(names)
-    return names
-end
-
-
---- Build a dashboard tile, as saved in the settings, from what the user entered in the tile dialog.
---- Extra service data saved earlier is kept, but always targets the given entity.
----@param entity_id string|nil "Entity ID as typed, e.g. `light.living_room`"
----@param label string|nil "Text shown on the tile; empty for the entity's friendly name"
----@param service string|nil "Service a tap calls, e.g. `toggle`; nil or "" for none (the tile only shows the state)"
----@param data table|nil "Previously saved service data"
----@param icon string|nil "Icon chosen for the tile, e.g. `mdi:lamp`; nil or "" for the entity's own"
----@return table|nil "{ id = ..., label = ..., icon = ..., action = { domain, service, data } }, or nil when invalid"
----@return string|nil "Why the input is invalid"
-function HAUtil.buildTile(entity_id, label, service, data, icon)
-    entity_id = trim(entity_id)
-    local domain = HAUtil.domainOf(entity_id)
-    if not domain then
-        return nil, _("Please enter an entity ID such as light.living_room.")
-    end
-    label = trim(label)
-    if service == "" then
-        service = nil -- no service: the tile only shows the state
-    end
-
-    local action_data = {}
-    for k, v in pairs(data or {}) do
-        action_data[k] = v
-    end
-    action_data.entity_id = entity_id
-
-    return {
-        id = entity_id,
-        label = label ~= "" and label or nil,
-        icon = icon ~= "" and icon or nil,
-        action = { domain = domain, service = service, data = action_data },
-    }
-end
-
---- Add a dashboard tile, or replace the one with the same entity ID, in place.
----@param tiles table "List of tiles { id = ..., label = ..., action = ... } from the settings"
----@param entry table "The tile to store"
----@return boolean "True when an existing entry was replaced"
-function HAUtil.upsertTile(tiles, entry)
-    for i, tile in ipairs(tiles) do
-        if tile.id == entry.id then
-            tiles[i] = entry
-            return true
-        end
-    end
-    table.insert(tiles, entry)
-    return false
-end
-
---- Remove an entity's tile from the dashboard tiles, in place.
----@param tiles table "List of tiles { id = ..., label = ..., action = ... } from the settings"
----@param entity_id string
----@return number "How many entries were removed"
-function HAUtil.removeTile(tiles, entity_id)
-    local removed = 0
-    for i = #tiles, 1, -1 do
-        if tiles[i].id == entity_id then
-            table.remove(tiles, i)
-            removed = removed + 1
-        end
-    end
-    return removed
-end
 
 return HAUtil

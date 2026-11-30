@@ -6,7 +6,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:58
+#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
 msgid "Home Assistant Dashboard"
 msgstr ""
 
@@ -14,52 +14,80 @@ msgstr ""
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr ""
 
-#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
-msgid "Loading…"
-msgstr ""
-
-#: ha_add_tile_dialog.lua:66
-msgid "Error loading states: %1"
-msgstr ""
-
-#: ha_add_tile_dialog.lua:134
-msgid "Add tile"
-msgstr ""
-
-#: ha_client.lua:102 ha_client.lua:276 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr ""
 
-#: ha_client.lua:106
+#: ha_client.lua:111
 msgid "Token not accepted, check your token"
 msgstr ""
 
-#: ha_client.lua:109
+#: ha_client.lua:114
 msgid "Unexpected API response, check your URL"
 msgstr ""
 
-#: ha_client.lua:112
+#: ha_client.lua:117
 msgid "API not found, check your URL"
 msgstr ""
 
-#: ha_client.lua:119
+#: ha_client.lua:124
 msgid "Request failed with status %1"
 msgstr ""
 
-#: ha_client.lua:133
+#: ha_client.lua:138
 msgid "Host response was not OK, check your URL"
 msgstr ""
 
-#: ha_client.lua:292
+#: ha_client.lua:315
 msgid "Couldn't create a token: %1"
 msgstr ""
 
-#: ha_dashboard_dialog.lua:255
+#: ha_dashboard_dialog.lua:290
+msgid "Loading…"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:316
+msgid "Couldn't load the dashboard: %1"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:319
+msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
+msgstr ""
+
+#: ha_dashboard_dialog.lua:323
+msgid "This dashboard has no views yet."
+msgstr ""
+
+#: ha_dashboard_dialog.lua:361
+msgid "Cards on this view the reader can't show: %1"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:380
 msgid "HA Dashboard offline: %1"
 msgstr ""
 
-#: ha_dashboard_dialog.lua:350
+#: ha_dashboard_dialog.lua:521
+msgid "Run the action of %1?"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:538
 msgid "Couldn't run %1: %2"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:581
+msgid "Other dashboard…"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:599
+msgid "Couldn't load the dashboards: %1"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:607
+msgid "Overview"
+msgstr ""
+
+#: ha_dashboard_dialog.lua:618
+msgid "Dashboard"
 msgstr ""
 
 #: ha_login_dialog.lua:20
@@ -118,7 +146,7 @@ msgstr ""
 msgid "Two-factor authentication code"
 msgstr ""
 
-#: ha_settings_dialog.lua:39 main.lua:63
+#: ha_settings_dialog.lua:39 main.lua:65
 msgid "Home Assistant Dashboard settings"
 msgstr ""
 
@@ -152,53 +180,21 @@ msgid ""
 "Use settings anyway?"
 msgstr ""
 
-#: ha_tile_dialog.lua:82
-msgid "Tile settings"
+#: ha_util.lua:99
+msgid "State"
 msgstr ""
 
-#: ha_tile_dialog.lua:85
-msgid "Entity ID"
+#: ha_util.lua:104
+msgid "Last changed"
 msgstr ""
 
-#: ha_tile_dialog.lua:91
-msgid "Label"
-msgstr ""
-
-#: ha_tile_dialog.lua:93
-msgid "Name shown on the tile"
-msgstr ""
-
-#: ha_tile_dialog.lua:155
-msgid "Tap action: %1"
-msgstr ""
-
-#: ha_tile_dialog.lua:169
-msgid "Tap action"
-msgstr ""
-
-#: ha_tile_dialog.lua:183
-msgid "Icon: %1"
-msgstr ""
-
-#: ha_tile_dialog.lua:233
-msgid "Choose icon"
-msgstr ""
-
-#: ha_tile_dialog.lua:271
-msgid "Remove %1 from the dashboard?"
-msgstr ""
-
-#: ha_util.lua:189
-msgid "Please enter an entity ID such as light.living_room."
-msgstr ""
-
-#: main.lua:193
+#: main.lua:201
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
 msgstr ""
 
-#: main.lua:195
+#: main.lua:203
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."

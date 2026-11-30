@@ -193,8 +193,9 @@ end
 ---@param message table "The command, without id, e.g. { type = "frontend/get_icons", ... }"
 ---@return any|nil "The result, or nil on failure"
 ---@return string|nil "What went wrong (untranslated, for the log)"
+---@return string|nil "Home Assistant's error code when it refused the command, e.g. "config_not_found""
 function HAWebSocket.command(base_url, token, message)
-    local conn
+    local conn, error_code
     local ok, result = pcall(function()
         conn = open(base_url)
         local hello = readJson(conn)
@@ -214,6 +215,7 @@ function HAWebSocket.command(base_url, token, message)
             local reply = readJson(conn)
             if reply.id == 1 and reply.type == "result" then
                 if not reply.success then
+                    error_code = type(reply.error) == "table" and reply.error.code or nil
                     error("command failed: " .. tostring(reply.error and reply.error.message), 0)
                 end
                 return reply.result
@@ -229,7 +231,7 @@ function HAWebSocket.command(base_url, token, message)
     if ok then
         return result
     end
-    return nil, tostring(result)
+    return nil, tostring(result), error_code
 end
 
 return HAWebSocket

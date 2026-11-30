@@ -31,13 +31,6 @@ local function fakeHomeAssistant()
         },
         ["/static/mdi/part-a.json"] = { lamp = "M1 1H2", fan = "M3 3H4" },
         ["/static/mdi/part-m.json"] = { sofa = "M5 5H6", ["water-boiler"] = "M7 7H8" },
-        ["/static/mdi/iconList.json"] = {
-            { name = "fan", keywords = { "ventilation" } },
-            { name = "lamp", keywords = { "light", "bulb" } },
-            { name = "floor-lamp", keywords = { "light" } },
-            { name = "sofa", keywords = { "couch", "living room" } },
-            { name = "lightbulb", keywords = { "bulb" } },
-        },
     }
     local ha = { requests = {}, down = false }
     function ha:getFrontendJson(path)
@@ -147,31 +140,6 @@ describe("HAIcons", function()
         end)
     end)
 
-    describe("search", function()
-        it("finds icons by name first, then by keyword", function()
-            assert.are.same({ "mdi:lamp", "mdi:floor-lamp" }, icons:search("lamp"))
-            assert.are.same({ "mdi:lightbulb", "mdi:lamp", "mdi:floor-lamp" }, icons:search("light"))
-            assert.are.same({ "mdi:sofa" }, icons:search(" Couch "))
-        end)
-
-        it("stops at the limit", function()
-            assert.are.equal(2, #icons:search("", 2))
-        end)
-
-        it("returns nothing (not an error) without Home Assistant or a cached list", function()
-            ha.down = true
-            assert.is_nil(icons:search("lamp"))
-        end)
-
-        it("uses the cached icon list next time", function()
-            icons:search("lamp")
-            local again = HAIcons:new { client = ha, cache_dir = cache, shipped_dir = shipped }
-            again.meta = icons:metadata() -- same version
-            again:search("fan")
-            assert.are.equal(1, ha:count("/static/mdi/iconList.json"))
-        end)
-    end)
-
     describe("icon rules", function()
         local door = { entity_id = "binary_sensor.front", state = "on", attributes = { device_class = "door" } }
 
@@ -194,10 +162,5 @@ describe("HAIcons", function()
             icons:entityIcons()
             assert.are.equal(1, ha:count("entity_icons"))
         end)
-    end)
-
-    it("lists shipped and fetched icons together", function()
-        icons:fetch({ "mdi:sofa" })
-        assert.are.same({ "mdi:lightbulb", "mdi:sofa" }, icons:availableIcons())
     end)
 end)

@@ -1,0 +1,114 @@
+{
+  "lovelace": {
+    "title": "Home",
+    "views": [
+      {
+        "title": "Home",
+        "path": "home",
+        "type": "sections",
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "heading", "heading": "Lights" },
+              { "type": "tile", "entity": "light.living_room" },
+              { "type": "tile", "entity": "light.kitchen" },
+              { "type": "tile", "entity": "light.desk_lamp" },
+              { "type": "tile", "entity": "light.hallway" },
+              { "type": "tile", "entity": "light.garden" }
+            ]
+          },
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "heading", "heading": "Devices" },
+              { "type": "tile", "entity": "switch.coffee_machine", "name": "Coffee" },
+              { "type": "tile", "entity": "fan.bedroom" },
+              {
+                "type": "tile",
+                "entity": "cover.garage_door",
+                "icon_tap_action": {
+                  "action": "toggle",
+                  "confirmation": { "text": "Open or close the garage door?" }
+                }
+              },
+              {
+                "type": "tile",
+                "entity": "lock.front_door",
+                "icon_tap_action": { "action": "toggle", "confirmation": true }
+              },
+              { "type": "button", "entity": "scene.movie_night", "tap_action": { "action": "toggle" } }
+            ]
+          },
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "heading", "heading": "Climate" },
+              { "type": "tile", "entity": "sensor.living_room_temperature", "name": "Temperature" },
+              { "type": "tile", "entity": "sensor.living_room_humidity", "name": "Humidity" },
+              { "type": "tile", "entity": "sensor.power_usage" },
+              { "type": "tile", "entity": "climate.thermostat" },
+              { "type": "history-graph", "entities": ["sensor.living_room_temperature"] }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Everything else",
+        "path": "other",
+        "cards": [
+          {
+            "type": "entities",
+            "title": "Around the house",
+            "entities": [
+              "switch.christmas_tree",
+              "cover.living_room_blinds",
+              "binary_sensor.back_door",
+              { "type": "divider" },
+              "media_player.living_room_speaker",
+              "vacuum.robot",
+              "input_boolean.guest_mode",
+              { "entity": "script.good_night", "name": "Good night" }
+            ]
+          },
+          {
+            "type": "glance",
+            "entities": ["person.alex", "sun.sun", "weather.home", "sensor.outdoor_temperature"]
+          }
+        ]
+      }
+    ]
+  },
+  "e-reader": {
+    "title": "E-reader",
+    "views": [
+      {
+        "title": "Bedside",
+        "cards": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "tile", "entity": "light.bedroom" },
+              { "type": "tile", "entity": "fan.bedroom" },
+              {
+                "type": "button",
+                "entity": "script.good_night",
+                "name": "Good night",
+                "tap_action": {
+                  "action": "perform-action",
+                  "perform_action": "script.turn_on",
+                  "target": { "entity_id": "script.good_night" }
+                }
+              },
+              { "type": "tile", "entity": "sensor.outdoor_temperature", "name": "Outside" }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "energy-overview": {
+    "title": "Energy",
+    "strategy": { "type": "energy" }
+  }
+}

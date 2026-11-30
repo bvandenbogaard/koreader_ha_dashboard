@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:58
+#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant 儀表板"
 
@@ -16,53 +16,81 @@ msgstr "Home Assistant 儀表板"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "一款 KOReader 外掛程式，可讓你控制連接到 Home Assistant 的裝置。"
 
-#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
-msgid "Loading…"
-msgstr "載入中…"
-
-#: ha_add_tile_dialog.lua:66
-msgid "Error loading states: %1"
-msgstr "載入狀態時發生錯誤：%1"
-
-#: ha_add_tile_dialog.lua:134
-msgid "Add tile"
-msgstr "新增磚塊"
-
-#: ha_client.lua:102 ha_client.lua:276 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "無效的回應"
 
-#: ha_client.lua:106
+#: ha_client.lua:111
 msgid "Token not accepted, check your token"
 msgstr "權杖未被接受，請檢查你的權杖"
 
-#: ha_client.lua:109
+#: ha_client.lua:114
 msgid "Unexpected API response, check your URL"
 msgstr "非預期的 API 回應，請檢查你的 URL"
 
-#: ha_client.lua:112
+#: ha_client.lua:117
 msgid "API not found, check your URL"
 msgstr "找不到 API，請檢查你的 URL"
 
-#: ha_client.lua:119
+#: ha_client.lua:124
 msgid "Request failed with status %1"
 msgstr "請求失敗，狀態碼 %1"
 
-#: ha_client.lua:133
+#: ha_client.lua:138
 msgid "Host response was not OK, check your URL"
 msgstr "主機回應異常，請檢查你的 URL"
 
-#: ha_client.lua:292
+#: ha_client.lua:315
 msgid "Couldn't create a token: %1"
 msgstr "無法建立權杖：%1"
 
-#: ha_dashboard_dialog.lua:255
+#: ha_dashboard_dialog.lua:290
+msgid "Loading…"
+msgstr "載入中…"
+
+#: ha_dashboard_dialog.lua:316
+msgid "Couldn't load the dashboard: %1"
+msgstr "無法載入儀表板：%1"
+
+#: ha_dashboard_dialog.lua:319
+msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
+msgstr "此儀表板由 Home Assistant 自動產生，因此沒有可顯示的卡片。請在 Home Assistant 中取得控制權，或透過選單圖示選擇其他儀表板。"
+
+#: ha_dashboard_dialog.lua:323
+msgid "This dashboard has no views yet."
+msgstr "此儀表板尚無視圖。"
+
+#: ha_dashboard_dialog.lua:361
+msgid "Cards on this view the reader can't show: %1"
+msgstr "此視圖中閱讀器無法顯示的卡片：%1"
+
+#: ha_dashboard_dialog.lua:380
 msgid "HA Dashboard offline: %1"
 msgstr "HA 儀表板離線：%1"
 
-#: ha_dashboard_dialog.lua:350
+#: ha_dashboard_dialog.lua:521
+msgid "Run the action of %1?"
+msgstr "執行 %1 的動作？"
+
+#: ha_dashboard_dialog.lua:538
 msgid "Couldn't run %1: %2"
 msgstr "無法執行 %1：%2"
+
+#: ha_dashboard_dialog.lua:581
+msgid "Other dashboard…"
+msgstr "其他儀表板…"
+
+#: ha_dashboard_dialog.lua:599
+msgid "Couldn't load the dashboards: %1"
+msgstr "無法載入儀表板清單：%1"
+
+#: ha_dashboard_dialog.lua:607
+msgid "Overview"
+msgstr "總覽"
+
+#: ha_dashboard_dialog.lua:618
+msgid "Dashboard"
+msgstr "儀表板"
 
 #: ha_login_dialog.lua:20
 msgid "1 month"
@@ -120,7 +148,7 @@ msgstr "驗證碼錯誤，請再試一次"
 msgid "Two-factor authentication code"
 msgstr "雙重驗證碼"
 
-#: ha_settings_dialog.lua:39 main.lua:63
+#: ha_settings_dialog.lua:39 main.lua:65
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant 儀表板設定"
 
@@ -156,47 +184,15 @@ msgstr ""
 "測試失敗：%1\n"
 "仍要使用這些設定嗎？"
 
-#: ha_tile_dialog.lua:82
-msgid "Tile settings"
-msgstr "磚塊設定"
+#: ha_util.lua:99
+msgid "State"
+msgstr "狀態"
 
-#: ha_tile_dialog.lua:85
-msgid "Entity ID"
-msgstr "實體 ID"
+#: ha_util.lua:104
+msgid "Last changed"
+msgstr "上次變更"
 
-#: ha_tile_dialog.lua:91
-msgid "Label"
-msgstr "標籤"
-
-#: ha_tile_dialog.lua:93
-msgid "Name shown on the tile"
-msgstr "磚塊上顯示的名稱"
-
-#: ha_tile_dialog.lua:155
-msgid "Tap action: %1"
-msgstr "點按：%1"
-
-#: ha_tile_dialog.lua:169
-msgid "Tap action"
-msgstr "點按動作"
-
-#: ha_tile_dialog.lua:183
-msgid "Icon: %1"
-msgstr "圖示：%1"
-
-#: ha_tile_dialog.lua:233
-msgid "Choose icon"
-msgstr "選擇圖示"
-
-#: ha_tile_dialog.lua:271
-msgid "Remove %1 from the dashboard?"
-msgstr "要從儀表板移除 %1 嗎？"
-
-#: ha_util.lua:189
-msgid "Please enter an entity ID such as light.living_room."
-msgstr "請輸入實體 ID，例如 light.living_room。"
-
-#: main.lua:193
+#: main.lua:201
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -204,7 +200,7 @@ msgstr ""
 "歡迎使用 Home Assistant 儀表板！\n"
 "請在設定中填寫 Home Assistant 的 URL 和權杖。"
 
-#: main.lua:195
+#: main.lua:203
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."

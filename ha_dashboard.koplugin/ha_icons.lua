@@ -4,10 +4,9 @@ Material Design Icons for tiles, fetched from the user's own Home Assistant.
 Home Assistant's frontend serves the MDI icons it uses itself, publicly:
   /static/mdi/iconMetadata.json   MDI version and "parts": alphabetical ranges of icon names
   /static/mdi/<part file>.json    { icon name = SVG path data }
-  /static/mdi/iconList.json       every icon name with search keywords
 Icons are fetched on demand and saved as SVG files in KOReader's cache folder
-(outside the plugin folder, so uploads keep them), and the metadata and icon list
-are cached there too, so icons keep working offline. The plugin ships no icons,
+(outside the plugin folder, so uploads keep them), and the metadata is cached
+there too, so icons keep working offline. The plugin ships no icons,
 but files put in its icons/ folder (e.g. icons/mdi/lamp.svg) are used first.
 
 Icon names are Home Assistant's, like "mdi:lamp", kept as files like mdi/lamp.svg
@@ -245,50 +244,6 @@ function HAIcons:fetch(names)
     return fetched
 end
 
---- Every icon Home Assistant knows: { { name = "lamp", keywords = { ... } }, ... }.
----@return table|nil
-function HAIcons:iconList()
-    if not self.list then
-        local meta = self:metadata()
-        self.list = self:_cachedJson("/static/mdi/iconList.json", "iconList.json", meta and meta.version or "?")
-    end
-    return self.list
-end
-
---- Icons whose name or keywords contain the query, names matching first.
----@param query string
----@param limit number|nil "At most this many (default 48)"
----@return string[]|nil "Icon names like mdi:lamp, or nil when the list isn't available"
-function HAIcons:search(query, limit)
-    local list = self:iconList()
-    if not list then return nil end
-    query = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-    limit = limit or 48
-    local by_name, by_keyword = {}, {}
-    for _, entry in ipairs(list) do
-        if type(entry.name) == "string" then
-            if query == "" or entry.name:find(query, 1, true) then
-                table.insert(by_name, "mdi:" .. entry.name)
-            else
-                for _, keyword in ipairs(entry.keywords or {}) do
-                    if tostring(keyword):lower():find(query, 1, true) then
-                        table.insert(by_keyword, "mdi:" .. entry.name)
-                        break
-                    end
-                end
-            end
-        end
-    end
-    local results = {}
-    for _, group in ipairs({ by_name, by_keyword }) do
-        for _, name in ipairs(group) do
-            if #results >= limit then return results end
-            table.insert(results, name)
-        end
-    end
-    return results
-end
-
 -- After failing to get the icon rules, wait this long before asking Home Assistant again.
 local RULES_RETRY_SECONDS = 300
 
@@ -331,30 +286,6 @@ end
 ---@return table
 function HAIcons:candidatesFor(entity, domain)
     return HAUtil.entityIconCandidates(entity, domain, self:entityIcons())
-end
-
---- The icons available now: custom and fetched, as sorted names like mdi:lamp.
----@return string[]
-function HAIcons:availableIcons()
-    local seen, icons = {}, {}
-    for _, dir in ipairs({ self.shipped_dir, self.cache_dir }) do
-        if lfs.attributes(dir, "mode") == "directory" then
-            for set in lfs.dir(dir) do
-                local set_dir = dir .. "/" .. set
-                if not set:match("^%.") and lfs.attributes(set_dir, "mode") == "directory" then
-                    for file in lfs.dir(set_dir) do
-                        local name = file:match("^([^.].*)%.svg$") or file:match("^([^.].*)%.png$")
-                        if name and not seen[set .. ":" .. name] then
-                            seen[set .. ":" .. name] = true
-                            table.insert(icons, set .. ":" .. name)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    table.sort(icons)
-    return icons
 end
 
 return HAIcons

@@ -9,9 +9,9 @@ Got an e-ink reader with KOReader lying around? Use it to control your smart hom
 
 ## Features
 - Set up by logging in with your Home Assistant account: the plugin creates its own token, valid for as long as you choose
-- Your own selection of Home Assistant devices as tiles, with their icon and current state (such as on, off, locked or 21.4 °C)
-- A tap action per tile, such as toggling a light; or none, for tiles that only show a state
-- Your own label and icon per tile, picked from all of Home Assistant's icons
+- Shows a dashboard you make in Home Assistant's own editor, with its tile, button, entity, entities and glance cards as tiles with their icon and current state (such as on, off, locked or 21.4 °C)
+- A tap runs the card's tap action, such as toggling a light, and asks first when the card wants a confirmation; a long press shows the entity's details
+- Switch between the dashboard's views, or to another dashboard, on the reader
 - As many tiles per page as fit your screen
 - States refresh every 30 seconds while the dashboard is open, and right away after a tap
 - Pauses while your device sleeps or is offline, and catches up as soon as the network is back
@@ -64,22 +64,23 @@ return {
 The next time you open the dashboard, the settings appear filled in. Tap **Test and save** to check and confirm them.
 
 ## Using the dashboard
-The dashboard starts empty: Home Assistant has far more entities than fit on a screen, so you choose the ones you want.
+You make the dashboard in Home Assistant, with its own dashboard editor on your computer or phone, and the reader shows it. At first it shows the first view of Home Assistant's default dashboard (**Overview**). Most people make a dashboard just for the reader: in Home Assistant, go to **Settings → Dashboards**, add a dashboard such as "E-reader", and add the cards you want on the reader. Then choose it on the reader with the menu icon in the top left.
 
-**Add a tile:** tap the **+** in the top left. **Add tile** shows every entity in Home Assistant with its icon and state. Browse the pages, or tap **Search** to find one by name or entity ID (such as "kitchen" or "light."); an empty search shows them all again. Tap an entity to open its tile settings.
+**Choosing a view or dashboard:** tap the menu icon in the top left. It lists the views of the dashboard shown (✓ marks the one on screen); **Other dashboard…** lists the dashboards your Home Assistant user can open. Your choice is saved.
 
-![Add tile, listing the entities in Home Assistant](docs/add-tile.png)
+**Cards the reader shows**, each as one or more tiles in the order of the view:
+- **Tile**, **button** and **entity** cards: one tile, with the card's name and icon if you set them.
+- **Entities** and **glance** cards: a tile per entity row. Dividers and section titles are left out.
+- **Grid**, **vertical stack** and **horizontal stack** cards, and the sections of a sections view: the cards inside them.
+- **Heading** cards are left out. Other cards, such as graphs, gauges, markdown and custom cards, can't be shown on the reader; when a view has any, the reader says how many once.
 
-**Tile settings:**
-- **Label:** the text on the tile. Leave it empty to use the entity's own name.
-- **Icon:** **Default** uses the entity's icon from Home Assistant, or else one for its kind of device. **Search** finds any of Home Assistant's icons by name or keyword, such as "lamp" or "couch".
-- **Tap action:** the Home Assistant service a tap calls, such as `toggle` for a light or `lock` for a lock. **None** makes a tile that only shows the state, which suits sensors.
+The reader keeps its own grid of tiles, so card sizes and the layout settings of your view don't apply.
 
-Tap **Save**, and the tile appears on the dashboard.
+**Tapping a tile** runs the card's tap action when it is **Toggle** or **Perform action**. Actions the reader can't do (more info, navigate, URL, assist) make a tile that only shows the state. A tile card opens more info when tapped in Home Assistant, while tapping its icon toggles; on the reader, tapping such a tile does what its icon does. Rows of an entities card toggle what has a switch, and run scenes, scripts and buttons. If a card's action asks for a confirmation, the reader asks too. The tile flashes to show the tap was received, and its state updates right away.
 
-![Tile settings for a desk lamp](docs/tile-settings.png)
+**Long-press a tile** to see the entity's details: its state, when it last changed and its attributes.
 
-**Use a tile:** tap it to run its tap action; the tile flashes to show the tap was received, and its state updates right away. Long-press a tile to change its settings or delete it.
+The reader loads the view when you open the dashboard, when it wakes up and when the network comes back, and keeps a copy: when Home Assistant can't be reached, it shows the view as last loaded. Home Assistant's own **Overview** dashboard is made automatically until you **take control** of it in Home Assistant; until then, it has no cards the reader can show, so choose another dashboard.
 
 **Icons** come from your own Home Assistant, which serves the [Material Design Icons](https://pictogrammers.com/library/mdi/) it uses. A tile shows the icon Home Assistant would: the entity's own icon if it has one, or else the one Home Assistant picks for its kind of device and current state, such as an open door or a light that's off. Each icon is downloaded once and kept in KOReader's cache folder (`cache/ha_dashboard/icons`), so it keeps working offline and when you update the plugin. Until an icon is downloaded, its tile shows a general icon for its kind of device.
 
@@ -142,7 +143,7 @@ If typing on your keyboard doesn't reach KOReader's text fields, turn on KOReade
 ### Mock Home Assistant
 [`scripts/mock_ha`](scripts/mock_ha) holds a mock Home Assistant with a fictional home: lights, switches, a garage door, a lock, sensors and more. You can tap tiles freely, and screenshots show no real devices or addresses; the screenshots in this README come from it. It needs only Python 3. The `demo` command starts it together with KOReader.
 
-The demo runs in a KOReader profile of its own (`~/.config/koreader-ha-demo`), with an empty folder of its own in the file browser, so your own settings, books and Home Assistant token are left alone. It always starts with the same 14 tiles, from [`scripts/mock_ha/demo/ha_dashboard.lua`](scripts/mock_ha/demo/ha_dashboard.lua). KOReader's HTTP Inspector runs on <http://localhost:8080/koreader/>, where `device/screen/bb` gives a screenshot. Closing KOReader stops the mock too.
+The demo runs in a KOReader profile of its own (`~/.config/koreader-ha-demo`), with an empty folder of its own in the file browser, so your own settings, books and Home Assistant token are left alone. It always starts on the mock's default dashboard, with the settings in [`scripts/mock_ha/demo/ha_dashboard.lua`](scripts/mock_ha/demo/ha_dashboard.lua). KOReader's HTTP Inspector runs on <http://localhost:8080/koreader/>, where `device/screen/bb` gives a screenshot. Closing KOReader stops the mock too.
 
 The mock can also run on its own. It listens on port 8123 and accepts the token `mock-token`; `--help` lists the other options. To use it from an e-reader on your network, let it listen on all addresses:
 
@@ -154,7 +155,7 @@ Calling a service changes the entity's state the way Home Assistant would, for e
 
 Logging in works with the username `demo` and password `demo`, or `mfa` and `mfa` with the two-factor code `123456`. Tokens created that way are accepted too, and the mock prints their name and lifespan.
 
-The mock's WebSocket API (`/api/websocket`) handles authentication, `frontend/get_icons` (which the plugin uses for Home Assistant's icon rules) and `auth/long_lived_access_token`. Those rules, in [`data/entity_icons.json`](scripts/mock_ha/data/entity_icons.json), are taken from [Home Assistant's source](https://github.com/home-assistant/core) (Apache 2.0). The icons are a selection of the Material Design Icons in [`data/icons.json`](scripts/mock_ha/data/icons.json), under the [Pictogrammers license](scripts/mock_ha/data/MDI-LICENSE) (Apache 2.0). [`build_icons.py`](scripts/mock_ha/build_icons.py) explains how to rebuild both.
+The mock's WebSocket API (`/api/websocket`) handles authentication, `frontend/get_icons` (which the plugin uses for Home Assistant's icon rules), `get_panels` and `lovelace/config` (the dashboards) and `auth/long_lived_access_token`. Its dashboards are in [`data/dashboards.json`](scripts/mock_ha/data/dashboards.json): a default one with two views, a small "E-reader" one, and an "Energy" one that Home Assistant would generate itself, so it can't be shown. Those rules, in [`data/entity_icons.json`](scripts/mock_ha/data/entity_icons.json), are taken from [Home Assistant's source](https://github.com/home-assistant/core) (Apache 2.0). The icons are a selection of the Material Design Icons in [`data/icons.json`](scripts/mock_ha/data/icons.json), under the [Pictogrammers license](scripts/mock_ha/data/MDI-LICENSE) (Apache 2.0). [`build_icons.py`](scripts/mock_ha/build_icons.py) explains how to rebuild both.
 
 ### Installing on a Kobo
 [`scripts/upload-kobo.ps1`](scripts/upload-kobo.ps1) copies the plugin to a Kobo over USB from Windows. Connect the Kobo, tap **Connect** on its screen, then run from the repository root:

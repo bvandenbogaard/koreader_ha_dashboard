@@ -1,6 +1,6 @@
 --[[
-Home Assistant Dashboard plugin for KOReader: shows Home Assistant entities as
-tiles with their state, which run a service (their "tap action") when tapped.
+Home Assistant Dashboard plugin for KOReader: shows a dashboard made in Home
+Assistant as tiles with their state, which run the card's tap action when tapped.
 
 This is the plugin's entry point. It adds the menu entries, owns the settings
 (ha_dashboard.lua in KOReader's settings folder) and the Home Assistant client,
@@ -15,7 +15,6 @@ local HADashboardDialog = require("ha_dashboard_dialog")
 local HASettingsDialog = require("ha_settings_dialog")
 local HAClient = require("ha_client")
 local HAIcons = require("ha_icons")
-local HAUtil = require("ha_util")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local util = require("util")
@@ -26,12 +25,15 @@ local DEFAULT_SETTINGS = {
     base_url = "",               -- Home Assistant's URL, e.g. http://homeassistant.local:8123
     token = "",                  -- long-lived access token
     settings_are_valid = false,  -- whether base_url and token passed the connection test
-    tiles = {},                  -- { id = entity ID, label, icon (e.g. "mdi:lamp"), action = { domain, service, data } }
+    -- Not set by default:
+    --   dashboard        url_path of the Home Assistant dashboard shown; nil for the default one
+    --   view             path (or position) of its view shown; nil for the first one
+    --   dashboard_cache  that view as last loaded, to show without the network (see HADashboardDialog)
 }
 
 ---@class HADashboard : WidgetContainer
 ---@field settings_file string "Path to the settings file"
----@field settings table "LuaSettings; its data holds base_url, token, settings_are_valid and tiles"
+---@field settings table "LuaSettings; its data holds base_url, token, settings_are_valid, dashboard, view and dashboard_cache"
 ---@field updated boolean|nil "The settings changed and still need saving"
 ---@field client HAClient "Client for the configured Home Assistant"
 ---@field icons HAIcons "Tile icons, fetched from that Home Assistant"
@@ -96,6 +98,8 @@ function HADashboard:loadSettings()
             self.settings.data[key] = util.tableDeepCopy({ value })[1]
         end
     end
+    -- Tiles made on the reader by earlier versions (`tiles`) are left in the file
+    -- but not used: the dashboard comes from Home Assistant now.
 end
 
 --- Write the settings to their file if they changed. KOReader also calls this
@@ -120,6 +124,12 @@ end
 ---@param token string "Long-lived access token"
 ---@param settings_are_valid boolean "Whether they passed the connection test"
 function HADashboard:saveConnection(base_url, token, settings_are_valid)
+    if base_url ~= self.settings.data.base_url then
+        -- Another Home Assistant has other dashboards.
+        self.settings.data.dashboard = nil
+        self.settings.data.view = nil
+        self.settings.data.dashboard_cache = nil
+    end
     self.settings.data.base_url = base_url
     self.settings.data.token = token
     self.settings.data.settings_are_valid = settings_are_valid
@@ -128,30 +138,25 @@ function HADashboard:saveConnection(base_url, token, settings_are_valid)
     logger.info("HADashboard: Settings updated")
 end
 
---- Add a tile, or replace the one for the same entity, and show it right away.
----@param tile table "{ id, label, icon, action = { domain, service, data } }"
-function HADashboard:saveTile(tile)
-    local replaced = HAUtil.upsertTile(self.settings.data.tiles, tile)
+--- Show another Home Assistant dashboard or view, and load it on the open dashboard.
+---@param url_path string|nil "The dashboard's url_path; nil for the default one"
+---@param view string|number|nil "The view's path or position; nil for the first one"
+function HADashboard:chooseView(url_path, view)
+    self.settings.data.dashboard = url_path
+    self.settings.data.view = view
+    self.settings.data.dashboard_cache = nil
     self:_save()
-    logger.info("HADashboard: Tile " .. (replaced and "updated" or "added") .. " for entity_id: " .. tile.id)
-    self:_refreshDashboard()
-end
-
---- Remove an entity's tile and update the dashboard.
----@param entity_id string
-function HADashboard:deleteTile(entity_id)
-    HAUtil.removeTile(self.settings.data.tiles, entity_id)
-    self:_save()
-    logger.info("HADashboard: Removed tile for entity_id: " .. entity_id)
-    self:_refreshDashboard()
-end
-
---- Show changed tiles on the open dashboard now instead of at its next poll.
----@private
-function HADashboard:_refreshDashboard()
+    logger.info("HADashboard: Showing dashboard", url_path or "(default)", "view", view or "(first)")
     if self.dashboard_dialog then
         self.dashboard_dialog:refresh()
     end
+end
+
+--- Keep the view as last loaded, to show it while Home Assistant can't be reached.
+---@param definition table "See HADashboardDialog"
+function HADashboard:saveDashboardCache(definition)
+    self.settings.data.dashboard_cache = definition
+    self:_save()
 end
 
 --- KOReader event: the network is back. The dashboard refreshes and resumes polling.
@@ -216,9 +221,7 @@ function HADashboard:openDashboard()
     if self:_welcomeIfNotSetUp() then
         return
     end
-    self.dashboard_dialog = HADashboardDialog:new(self,
-        function(tile) self:saveTile(tile) end,
-        function(entity_id) self:deleteTile(entity_id) end)
+    self.dashboard_dialog = HADashboardDialog:new(self)
 end
 
 --- Open the settings (after the welcome, when not set up yet).

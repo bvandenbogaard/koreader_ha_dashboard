@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:206 main.lua:58
+#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
 msgid "Home Assistant Dashboard"
 msgstr "Panel Home Assistant"
 
@@ -16,53 +16,81 @@ msgstr "Panel Home Assistant"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "Wtyczka do KOReadera, która pozwala sterować urządzeniami podłączonymi do Home Assistant."
 
-#: ha_add_tile_dialog.lua:47 ha_add_tile_dialog.lua:57 ha_dashboard_dialog.lua:228 ha_tile_dialog.lua:249
-msgid "Loading…"
-msgstr "Wczytywanie…"
-
-#: ha_add_tile_dialog.lua:66
-msgid "Error loading states: %1"
-msgstr "Błąd wczytywania stanów: %1"
-
-#: ha_add_tile_dialog.lua:134
-msgid "Add tile"
-msgstr "Dodaj kafelek"
-
-#: ha_client.lua:102 ha_client.lua:276 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "Nieprawidłowa odpowiedź"
 
-#: ha_client.lua:106
+#: ha_client.lua:111
 msgid "Token not accepted, check your token"
 msgstr "Token nie został zaakceptowany, sprawdź token"
 
-#: ha_client.lua:109
+#: ha_client.lua:114
 msgid "Unexpected API response, check your URL"
 msgstr "Nieoczekiwana odpowiedź API, sprawdź adres URL"
 
-#: ha_client.lua:112
+#: ha_client.lua:117
 msgid "API not found, check your URL"
 msgstr "Nie znaleziono API, sprawdź adres URL"
 
-#: ha_client.lua:119
+#: ha_client.lua:124
 msgid "Request failed with status %1"
 msgstr "Żądanie nie powiodło się, status %1"
 
-#: ha_client.lua:133
+#: ha_client.lua:138
 msgid "Host response was not OK, check your URL"
 msgstr "Odpowiedź serwera jest nieprawidłowa, sprawdź adres URL"
 
-#: ha_client.lua:292
+#: ha_client.lua:315
 msgid "Couldn't create a token: %1"
 msgstr "Nie udało się utworzyć tokenu: %1"
 
-#: ha_dashboard_dialog.lua:255
+#: ha_dashboard_dialog.lua:290
+msgid "Loading…"
+msgstr "Wczytywanie…"
+
+#: ha_dashboard_dialog.lua:316
+msgid "Couldn't load the dashboard: %1"
+msgstr "Nie udało się wczytać dashboardu: %1"
+
+#: ha_dashboard_dialog.lua:319
+msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
+msgstr "Home Assistant tworzy ten dashboard samodzielnie, więc nie ma on kart do wyświetlenia. Przejmij nad nim kontrolę w Home Assistant lub wybierz inny dashboard ikoną menu."
+
+#: ha_dashboard_dialog.lua:323
+msgid "This dashboard has no views yet."
+msgstr "Ten dashboard nie ma jeszcze widoków."
+
+#: ha_dashboard_dialog.lua:361
+msgid "Cards on this view the reader can't show: %1"
+msgstr "Karty w tym widoku, których czytnik nie może wyświetlić: %1"
+
+#: ha_dashboard_dialog.lua:380
 msgid "HA Dashboard offline: %1"
 msgstr "Panel HA offline: %1"
 
-#: ha_dashboard_dialog.lua:350
+#: ha_dashboard_dialog.lua:521
+msgid "Run the action of %1?"
+msgstr "Wykonać akcję %1?"
+
+#: ha_dashboard_dialog.lua:538
 msgid "Couldn't run %1: %2"
 msgstr "Nie udało się wykonać %1: %2"
+
+#: ha_dashboard_dialog.lua:581
+msgid "Other dashboard…"
+msgstr "Inny dashboard…"
+
+#: ha_dashboard_dialog.lua:599
+msgid "Couldn't load the dashboards: %1"
+msgstr "Nie udało się wczytać dashboardów: %1"
+
+#: ha_dashboard_dialog.lua:607
+msgid "Overview"
+msgstr "Przegląd"
+
+#: ha_dashboard_dialog.lua:618
+msgid "Dashboard"
+msgstr "Dashboard"
 
 #: ha_login_dialog.lua:20
 msgid "1 month"
@@ -120,7 +148,7 @@ msgstr "Nieprawidłowy kod, spróbuj ponownie"
 msgid "Two-factor authentication code"
 msgstr "Kod uwierzytelniania dwuskładnikowego"
 
-#: ha_settings_dialog.lua:39 main.lua:63
+#: ha_settings_dialog.lua:39 main.lua:65
 msgid "Home Assistant Dashboard settings"
 msgstr "Ustawienia panelu Home Assistant"
 
@@ -156,47 +184,15 @@ msgstr ""
 "Test nie powiódł się: %1\n"
 "Mimo to użyć ustawień?"
 
-#: ha_tile_dialog.lua:82
-msgid "Tile settings"
-msgstr "Ustawienia kafelka"
+#: ha_util.lua:99
+msgid "State"
+msgstr "Stan"
 
-#: ha_tile_dialog.lua:85
-msgid "Entity ID"
-msgstr "ID encji"
+#: ha_util.lua:104
+msgid "Last changed"
+msgstr "Ostatnia zmiana"
 
-#: ha_tile_dialog.lua:91
-msgid "Label"
-msgstr "Etykieta"
-
-#: ha_tile_dialog.lua:93
-msgid "Name shown on the tile"
-msgstr "Nazwa wyświetlana na kafelku"
-
-#: ha_tile_dialog.lua:155
-msgid "Tap action: %1"
-msgstr "Po dotknięciu: %1"
-
-#: ha_tile_dialog.lua:169
-msgid "Tap action"
-msgstr "Akcja po dotknięciu"
-
-#: ha_tile_dialog.lua:183
-msgid "Icon: %1"
-msgstr "Ikona: %1"
-
-#: ha_tile_dialog.lua:233
-msgid "Choose icon"
-msgstr "Wybierz ikonę"
-
-#: ha_tile_dialog.lua:271
-msgid "Remove %1 from the dashboard?"
-msgstr "Usunąć %1 z panelu?"
-
-#: ha_util.lua:189
-msgid "Please enter an entity ID such as light.living_room."
-msgstr "Wpisz ID encji, np. light.living_room."
-
-#: main.lua:193
+#: main.lua:201
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -204,7 +200,7 @@ msgstr ""
 "Witaj w panelu Home Assistant!\n"
 "Ustaw adres URL i token Home Assistant w ustawieniach."
 
-#: main.lua:195
+#: main.lua:203
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."

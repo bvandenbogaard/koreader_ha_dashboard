@@ -100,24 +100,26 @@ local function widgetClass()
     return Class
 end
 
---- Stand-in for TileGridMenu: records the tiles the dashboard shows.
+--- Stand-in for TileGridMenu: records the tiles and title the dashboard shows.
 local function newTileGridMenu()
     local Menu = widgetClass()
     function Menu:setTiles(tiles)
         self.tiles = tiles
         self.draws = (self.draws or 0) + 1
     end
+    function Menu:setTitle(title)
+        self.title = title
+    end
     return Menu
 end
 
 --- Install fresh fakes. Returns them so tests can drive and inspect them.
----@return table "{ UIManager, NetworkMgr, TileGridMenu, opened_tile_dialogs }"
+---@return table "{ UIManager, NetworkMgr, TileGridMenu }"
 function Fakes.install()
     local fakes = {
         UIManager = newUIManager(),
         NetworkMgr = { connected = true },
         TileGridMenu = newTileGridMenu(),
-        opened_tile_dialogs = {},
     }
     function fakes.NetworkMgr:isConnected()
         return self.connected
@@ -132,19 +134,17 @@ function Fakes.install()
         end
     end
 
-    local TileDialog = {}
-    function TileDialog:new(settings, services)
-        table.insert(fakes.opened_tile_dialogs, { settings = settings, services = services })
-    end
-
     package.loaded["ui/uimanager"] = fakes.UIManager
     package.loaded["ui/network/manager"] = fakes.NetworkMgr
+    -- Popups keep what they were created with, so tests can find them on screen
+    -- (UIManager:popupsMatching) and press their buttons.
     package.loaded["ui/widget/infomessage"] = widgetClass()
+    package.loaded["ui/widget/buttondialog"] = widgetClass()
+    package.loaded["ui/widget/confirmbox"] = widgetClass()
+    package.loaded["ui/widget/textviewer"] = widgetClass()
     package.loaded["ui/widget/container/centercontainer"] = widgetClass()
     package.loaded["device"] = { screen = { getSize = function() return { w = 600, h = 800 } end } }
     package.loaded["tilemenu"] = fakes.TileGridMenu
-    package.loaded["ha_tile_dialog"] = TileDialog
-    package.loaded["ha_add_tile_dialog"] = widgetClass()
     package.loaded["logger"] = {
         dbg = function() end, info = function() end, warn = function() end, err = function() end,
     }
@@ -159,6 +159,7 @@ function Fakes.install()
     package.loaded["ha_dashboard_dialog"] = nil
     package.loaded["ha_client"] = nil
     package.loaded["ha_icons"] = nil
+    package.loaded["ha_lovelace"] = nil
     -- KOReader's json module; dkjson (installed with busted) has the same encode/decode.
     package.loaded["json"] = require("dkjson")
 

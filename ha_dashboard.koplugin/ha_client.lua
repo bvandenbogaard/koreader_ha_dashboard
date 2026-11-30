@@ -1,8 +1,8 @@
 --[[
 Client for Home Assistant's REST API (https://developers.home-assistant.io/docs/api/rest/):
-states, services and service calls, plus the public files of its web frontend
-used for icons, and (over the WebSocket API, see ha_websocket.lua) the rules
-for which icon an entity gets. Every call returns its result, or nil and a translated error
+states and service calls, plus the public files of its web frontend used for
+icons, and (over the WebSocket API, see ha_websocket.lua) the dashboards and the
+rules for which icon an entity gets. Every call returns its result, or nil and a translated error
 message; requests time out quickly so an unreachable server doesn't freeze KOReader.
 ]]
 
@@ -12,7 +12,7 @@ local socket_url = require("socket.url")
 local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
-local HAUtil = require("ha_util")
+local HALovelace = require("ha_lovelace")
 local HAWebSocket = require("ha_websocket")
 local _ = require("ha_gettext")
 local T = require("ffi/util").template
@@ -166,13 +166,31 @@ function HAClient:getAllStates()
     end)
 end
 
---- Get list of domains and respective services available in Home Assistant.
----@return table|nil "Returns an array of service objects. Each object contains the domain and which services it contains."
----@return string|nil "Error message if the request fails"
-function HAClient:getServices()
-    logger.info("HAClient: Getting services")
-    local status, resp_body = self:_request("GET", "/api/services", true)
-    return self:_handleResponse(status, resp_body)
+--- The dashboards this user can open, from Home Assistant's frontend panels (WebSocket API).
+---@return table|nil "{ { title, url_path } }, the default dashboard first (see HALovelace.dashboards)"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getDashboards()
+    logger.dbg("HAClient: Getting the dashboards")
+    local panels, err = HAWebSocket.command(self.base_url, self.token, { type = "get_panels" })
+    if type(panels) ~= "table" then
+        return nil, err or "no panels in the answer"
+    end
+    return HALovelace.dashboards(panels)
+end
+
+--- A dashboard's configuration: its views and cards (WebSocket API lovelace/config).
+---@param url_path string|nil "The dashboard's url_path; nil or "lovelace" for the default one"
+---@return table|nil "The configuration, or nil on failure"
+---@return string|nil "What went wrong, for the log"
+---@return string|nil "Home Assistant's error code; "config_not_found" for a dashboard it generates itself"
+function HAClient:getDashboardConfig(url_path)
+    logger.dbg("HAClient: Getting dashboard", url_path)
+    local result, err, code = HAWebSocket.command(self.base_url, self.token,
+        { type = "lovelace/config", url_path = HALovelace.configUrlPath(url_path) })
+    if type(result) ~= "table" then
+        return nil, err or "no configuration in the answer", code
+    end
+    return result
 end
 
 --- Gets a JSON file of Home Assistant's web frontend, such as its icon data.
@@ -298,18 +316,6 @@ function HAClient:createToken(code, client_name, lifespan_days)
     end
     logger.info("HAClient: Created a long-lived access token named " .. client_name)
     return token
-end
-
---- Gets the sorted service names for one domain (e.g. `toggle`, `turn_on` for `light`).
----@param domain string|nil "Domain of the entity"
----@return table|nil "Sorted list of service names, or nil on failure"
----@return string|nil "Error message if the request fails"
-function HAClient:getServiceNames(domain)
-    local services, err = self:getServices()
-    if not services then
-        return nil, err
-    end
-    return HAUtil.serviceNamesForDomain(services, domain)
 end
 
 --- Calls a service within a specific domain. Will return when the service has been executed.
