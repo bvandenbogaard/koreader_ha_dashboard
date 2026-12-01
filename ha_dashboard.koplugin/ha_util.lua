@@ -57,23 +57,195 @@ local TRANSLATED_STATES = {
     [HAUtil.State.CLOSED] = true,
 }
 
---- An entity's state with its unit, e.g. "on" or "12.5 °C", translated where KOReader can.
----@param entity table "Entity state object from the Home Assistant API"
+local function set(list)
+    local result = {}
+    for _, item in ipairs(list) do result[item] = true end
+    return result
+end
+
+-- Domains whose state is a number even without a unit (Home Assistant's frontend).
+local NUMERIC_DOMAINS = set { "counter", "input_number", "number" }
+-- Domains whose state is the time something last happened, e.g. a scene's last activation.
+local TIMESTAMP_DOMAINS = set { "button", "input_button", "scene", "event", "notify", "image" }
+-- Languages that write a decimal comma (21,4), as Home Assistant's frontend formats numbers.
+local DECIMAL_COMMA = set {
+    "bg", "ca", "cs", "da", "de", "el", "es", "et", "eu", "fi", "fr", "gl", "hr", "hu", "id", "is",
+    "it", "lt", "lv", "nb", "nl", "nn", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sl", "sr", "sv", "tr", "uk", "vi",
+}
+-- Languages with a space before "%" (Home Assistant's blankBeforePercent).
+local SPACE_BEFORE_PERCENT = set { "cs", "de", "fi", "fr", "sk", "sv" }
+
+--- Home Assistant's language code for KOReader's language: nl_NL -> nl, pt_BR -> pt-BR,
+--- zh_CN -> zh-Hans, zh_TW -> zh-Hant; English for none.
+---@param lang string|nil "KOReader's language, e.g. nl_NL, or C"
 ---@return string
-function HAUtil.formatState(entity)
-    local state = entity.state
-    if state == nil then
-        return _("Unknown")
+function HAUtil.haLanguage(lang)
+    if not lang or lang == "C" or lang == "" then
+        return "en"
     end
-    local unit = entity.attributes and entity.attributes.unit_of_measurement
-    -- A unit only makes sense next to an actual value.
-    if unit and unit ~= "" and state ~= HAUtil.State.UNKNOWN and state ~= HAUtil.State.UNAVAILABLE then
-        return state .. " " .. unit
+    local special = { pt_BR = "pt-BR", zh_CN = "zh-Hans", zh_TW = "zh-Hant", zh_HK = "zh-Hant" }
+    return special[lang] or (lang:match("^(%a+)") or "en"):lower()
+end
+
+--- A number as Home Assistant shows it: rounded to `precision` decimals when given,
+--- with a decimal comma in languages that use one.
+---@param value string|number "e.g. "21.437""
+---@param precision number|nil "Decimals, e.g. the sensor's display precision"
+---@param language string "Home Assistant's language code"
+---@return string
+function HAUtil.formatNumber(value, precision, language)
+    local text = tostring(value)
+    local number = tonumber(value)
+    if number and tonumber(precision) then
+        text = string.format("%." .. math.max(0, math.floor(tonumber(precision))) .. "f", number)
+        if text:match("^%-0[.0]*$") then text = text:sub(2) end -- no "-0.0"
+    end
+    if DECIMAL_COMMA[language] then
+        text = text:gsub("%.", ",")
+    end
+    return text
+end
+
+--- What goes between a number and its unit: nothing before "°", and before "%"
+--- only in some languages; else a space.
+---@param unit string
+---@param language string "Home Assistant's language code"
+---@return string
+function HAUtil.blankBeforeUnit(unit, language)
+    if unit == "°" or (unit == "%" and not SPACE_BEFORE_PERCENT[language]) then
+        return ""
+    end
+    return " "
+end
+
+--- Days since 1970-01-01 of a date in the (proleptic) Gregorian calendar.
+local function daysFromCivil(y, m, d)
+    y = m <= 2 and y - 1 or y
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local doy = math.floor((153 * (m + (m > 2 and -3 or 9)) + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    return era * 146097 + doe - 719468
+end
+
+--- The moment an ISO 8601 time from Home Assistant stands for, e.g.
+--- "2026-11-30T10:20:31.123+00:00", as seconds since 1970 (UTC); nil if it isn't one.
+---@param text any
+---@return number|nil
+function HAUtil.parseTime(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local y, mo, d, h, mi, s, rest = text:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):?(%d*)(.*)$")
+    if not y then
+        return nil
+    end
+    local offset = 0
+    local sign, oh, om = rest:match("([+-])(%d%d):?(%d%d)$")
+    if sign then
+        offset = (tonumber(oh) * 3600 + tonumber(om) * 60) * (sign == "-" and -1 or 1)
+    elseif not rest:match("Z$") and not rest:match("^[.%d]*$") then
+        return nil
+    end
+    return daysFromCivil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+        + tonumber(h) * 3600 + tonumber(mi) * 60 + (tonumber(s) or 0) - offset
+end
+
+--- A moment in the device's own time zone, e.g. "2026-11-30 11:20".
+---@param seconds number "Since 1970, UTC"
+---@return string
+function HAUtil.formatTime(seconds)
+    return os.date("%Y-%m-%d %H:%M", seconds)
+end
+
+--- An entity's state as Home Assistant's frontend shows it: "Unknown" and
+--- "Unavailable"; a number rounded to the sensor's display precision with its
+--- unit; a time in the device's time zone; or the state translated for its
+--- integration (translation key), device class or domain ("Closed" for a door
+--- that's "off"). Without Home Assistant's translations (`context` empty) it
+--- falls back to KOReader's own for on, off and closed, else the state as it is.
+---@param entity table "Entity state object from the Home Assistant API"
+---@param context table|nil "{ translations, display = { tk, pl, dp }, language, unit = a card's own unit } (see HAStates)"
+---@return string "The state as shown, e.g. "21,4 °C""
+---@return string|nil "For a number: the number alone, e.g. "21,4""
+---@return string|nil "For a number with a unit: the unit, e.g. "°C""
+function HAUtil.formatState(entity, context)
+    context = context or {}
+    local state = entity.state
+    if state == nil or state == HAUtil.State.UNKNOWN then
+        return _("Unknown")
+    elseif state == HAUtil.State.UNAVAILABLE then
+        return _("Unavailable")
+    end
+    local translations = context.translations or {}
+    local display = context.display or {}
+    local language = context.language or "en"
+    local attributes = type(entity.attributes) == "table" and entity.attributes or {}
+    local domain = HAUtil.domainOf(entity.entity_id) or ""
+    -- The entity's own translations, from its integration, if it has a translation key.
+    local own = display.tk and display.pl
+        and string.format("component.%s.entity.%s.%s.", display.pl, domain, display.tk)
+
+    if tonumber(state) and (attributes.unit_of_measurement or attributes.state_class or NUMERIC_DOMAINS[domain]) then
+        local text = HAUtil.formatNumber(state, display.dp, language)
+        local unit = context.unit or own and translations[own .. "unit_of_measurement"]
+            or attributes.unit_of_measurement
+        if type(unit) == "string" and unit ~= "" then
+            return text .. HAUtil.blankBeforeUnit(unit, language) .. unit, text, unit
+        end
+        return text, text
+    end
+    if TIMESTAMP_DOMAINS[domain] or (domain == "sensor" and attributes.device_class == "timestamp") then
+        local moment = HAUtil.parseTime(state)
+        if moment then
+            return HAUtil.formatTime(moment)
+        end
+    end
+    local translated = own and translations[own .. "state." .. state]
+        or attributes.device_class
+            and translations[string.format("component.%s.entity_component.%s.state.%s", domain, attributes.device_class, state)]
+        or translations[string.format("component.%s.entity_component._.state.%s", domain, state)]
+    if translated then
+        return translated
     end
     if TRANSLATED_STATES[state] then
         return _(state)
     end
     return state
+end
+
+--- An attribute's value as Home Assistant's entity card shows it: translated for
+--- the domain where Home Assistant has a translation, a number with a decimal
+--- comma where the language uses one, and the card's unit after it.
+---@param entity table "Entity state object from the Home Assistant API"
+---@param attribute string "e.g. "current_temperature""
+---@param unit string|nil "The card's unit"
+---@param context table|nil "As for formatState"
+---@return string
+function HAUtil.formatAttribute(entity, attribute, unit, context)
+    context = context or {}
+    local value = type(entity.attributes) == "table" and entity.attributes[attribute]
+    -- JSON's null comes as a function or userdata (KOReader's json.null).
+    if value == nil or type(value) == "table" or type(value) == "function" or type(value) == "userdata" then
+        return _("Unknown")
+    end
+    local language = context.language or "en"
+    local text
+    if type(value) == "number" then
+        text = HAUtil.formatNumber(value, nil, language)
+    else
+        local domain = HAUtil.domainOf(entity.entity_id) or ""
+        local device_class = type(entity.attributes.device_class) == "string" and entity.attributes.device_class or "_"
+        local translations = context.translations or {}
+        local key = "component.%s.entity_component.%s.state_attributes.%s.state.%s"
+        text = translations[key:format(domain, device_class, attribute, tostring(value))]
+            or translations[key:format(domain, "_", attribute, tostring(value))]
+            or tostring(value)
+    end
+    if type(unit) == "string" and unit ~= "" then
+        return text .. HAUtil.blankBeforeUnit(unit, language) .. unit
+    end
+    return text
 end
 
 --- An attribute value as text: lists joined with commas, other tables left out.
@@ -90,38 +262,100 @@ local function attributeText(value)
     return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
---- An entity's state, when it last changed and its attributes, one per line:
---- the reader's stand-in for Home Assistant's "more info" dialog.
----@param entity table "Entity state object from the Home Assistant API"
----@return string
-function HAUtil.entityDetails(entity)
-    local lines = {
-        _("State") .. ": " .. HAUtil.formatState(entity),
-    }
-    if type(entity.last_changed) == "string" then
-        -- e.g. 2026-11-30T10:20:31.123+00:00 -> 2026-11-30 10:20 (UTC, as Home Assistant sends it)
-        local date, time = entity.last_changed:match("^(%d+%-%d+%-%d+)T(%d+:%d+)")
-        table.insert(lines, _("Last changed") .. ": " .. (date and (date .. " " .. time .. " UTC") or entity.last_changed))
-    end
-    table.insert(lines, entity.entity_id or "")
+-- Attributes Home Assistant's more-info dialog leaves out (its frontend's
+-- STATE_ATTRIBUTES): shown elsewhere, or only for its own use.
+local HIDDEN_ATTRIBUTES = {
+    entity_id = true, assumed_state = true, attribution = true, custom_ui_more_info = true,
+    custom_ui_state_card = true, device_class = true, editable = true, emulated_hue_name = true,
+    emulated_hue = true, entity_picture = true, event_types = true, friendly_name = true, haaska_hidden = true,
+    haaska_name = true, icon = true, initial_state = true, last_reset = true, restored = true, state_class = true,
+    supported_features = true, unit_of_measurement = true, available_tones = true, access_token = true,
+}
 
-    local names = {}
-    for name in pairs(type(entity.attributes) == "table" and entity.attributes or {}) do
-        if name ~= "friendly_name" then
-            table.insert(names, name)
+-- Attributes Home Assistant's more-info dialog leaves out for a domain, as its
+-- controls show them (its more-info-light, -climate, -cover and -media_player).
+local DOMAIN_HIDDEN_ATTRIBUTES = {
+    light = {
+        brightness = true, color_temp = true, color_temp_kelvin = true, white_value = true, effect_list = true,
+        effect = true, hs_color = true, rgb_color = true, rgbw_color = true, rgbww_color = true, xy_color = true,
+        min_mireds = true, max_mireds = true, min_color_temp_kelvin = true, max_color_temp_kelvin = true,
+        supported_color_modes = true, color_mode = true,
+    },
+    climate = {
+        hvac_mode = true, hvac_modes = true, hvac_action = true, current_temperature = true, temperature = true,
+        target_temp_high = true, target_temp_low = true, target_temp_step = true, min_temp = true, max_temp = true,
+        current_humidity = true, humidity = true, min_humidity = true, max_humidity = true, fan_mode = true,
+        fan_modes = true, preset_mode = true, preset_modes = true, swing_mode = true, swing_modes = true,
+        aux_heat = true,
+    },
+    cover = { current_position = true, current_tilt_position = true },
+    media_player = {
+        volume_level = true, is_volume_muted = true, source_list = true, sound_mode_list = true,
+        group_members = true, entity_picture_local = true, ["repeat"] = true, shuffle = true, app_name = true,
+    },
+}
+
+--- An attribute's name as Home Assistant shows it: its translation, else the
+--- name with spaces and a capital, e.g. "Current temperature".
+---@param entity table
+---@param attribute string
+---@param translations table
+---@return string
+function HAUtil.attributeName(entity, attribute, translations)
+    translations = translations or {}
+    local domain = HAUtil.domainOf(entity.entity_id) or ""
+    local attributes = type(entity.attributes) == "table" and entity.attributes or {}
+    local device_class = type(attributes.device_class) == "string" and attributes.device_class or "_"
+    local key = "component.%s.entity_component.%s.state_attributes.%s.name"
+    local translated = translations[key:format(domain, device_class, attribute)]
+        or translations[key:format(domain, "_", attribute)]
+    if translated then
+        return translated
+    end
+    local name = attribute:gsub("_", " ")
+    return name:sub(1, 1):upper() .. name:sub(2)
+end
+
+--- An entity's attributes as Home Assistant's more-info dialog lists them,
+--- "Name: value", by name: values as the entity card shows them (translated,
+--- numbers with the language's decimal sign), lists joined, the attributes it
+--- leaves out left out.
+---@param entity table "Entity state object from the Home Assistant API"
+---@param context table|nil "As for formatState"
+---@return table "Lines of text"
+function HAUtil.attributeLines(entity, context)
+    context = context or {}
+    local translations = context.translations or {}
+    local domain = HAUtil.domainOf(entity.entity_id)
+    local domain_hidden = DOMAIN_HIDDEN_ATTRIBUTES[domain] or {}
+    local rows = {}
+    for attribute, value in pairs(type(entity.attributes) == "table" and entity.attributes or {}) do
+        -- What a media player is playing shows above, with its controls.
+        if domain_hidden[attribute] or (domain == "media_player" and tostring(attribute):match("^media_")) then
+            value = nil
+        end
+        -- JSON's null comes as a function or userdata (KOReader's json.null): no value to show.
+        local plain = value ~= nil and type(value) ~= "function" and type(value) ~= "userdata"
+        if not HIDDEN_ATTRIBUTES[attribute] and type(attribute) == "string" and plain then
+            local text
+            if type(value) == "table" then
+                text = attributeText(value)
+            elseif type(value) == "boolean" then
+                text = tostring(value)
+            else
+                text = HAUtil.formatAttribute(entity, attribute, nil, context)
+            end
+            if text then
+                table.insert(rows, { HAUtil.attributeName(entity, attribute, translations), text })
+            end
         end
     end
-    table.sort(names)
-    if #names > 0 then
-        table.insert(lines, "")
+    table.sort(rows, function(a, b) return a[1] < b[1] end)
+    local lines = {}
+    for i, row in ipairs(rows) do
+        lines[i] = row[1] .. ": " .. row[2]
     end
-    for _, name in ipairs(names) do
-        local text = attributeText(entity.attributes[name])
-        if text then
-            table.insert(lines, name .. ": " .. text)
-        end
-    end
-    return table.concat(lines, "\n")
+    return lines
 end
 
 --- The icon an icon rule gives for a state: { default = icon, state = { [state] = icon } }.

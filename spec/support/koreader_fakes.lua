@@ -145,6 +145,12 @@ function Fakes.install()
     package.loaded["ui/widget/container/centercontainer"] = widgetClass()
     package.loaded["device"] = { screen = { getSize = function() return { w = 600, h = 800 } end } }
     package.loaded["tilemenu"] = fakes.TileGridMenu
+    -- The more-info window keeps what it shows (`spec`), and the newest one after update().
+    local MoreInfo = widgetClass()
+    function MoreInfo:update(spec)
+        self.spec = spec
+    end
+    package.loaded["moreinfo"] = MoreInfo
     package.loaded["logger"] = {
         dbg = function() end, info = function() end, warn = function() end, err = function() end,
     }

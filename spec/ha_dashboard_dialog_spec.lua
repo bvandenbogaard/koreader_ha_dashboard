@@ -54,6 +54,41 @@ local function fakeClient()
         end
         return self.dashboard
     end
+    -- Sensor history for graphs: two points per entity over the period asked for.
+    client.history_requests = 0
+    function client:getHistory(ids, t0, t1)
+        self.history_requests = self.history_requests + 1
+        if self.down then return nil, self.error end
+        local result = {}
+        for _, id in ipairs(ids) do result[id] = { { t = t0, v = 18 }, { t = t1 - 60, v = 19 } } end
+        return result
+    end
+    -- Long-term statistics: hourly values over the period asked for.
+    function client:getStatistics(ids, t0, _t1, period, stat)
+        self.statistics_asked = { period = period, stat = stat, days = (os.time() - t0) / 86400 }
+        if self.down then return nil, self.error end
+        local result = {}
+        for _, id in ipairs(ids) do result[id] = { { t = t0, v = 15 }, { t = t0 + 3600, v = 16 } } end
+        return result
+    end
+    -- How Home Assistant shows states: none unless a test sets `translations` or `entity_display`.
+    client.translation_requests = 0
+    function client:getTranslations()
+        self.translation_requests = self.translation_requests + 1
+        if self.down or not self.translations then return nil, "no translations" end
+        return self.translations
+    end
+    function client:getEntityDisplay()
+        if self.down or not self.entity_display then return nil, "no registry" end
+        return self.entity_display
+    end
+    function client:getTemperatureUnit()
+        if self.down then return nil, "down" end
+        return self.temperature_unit or "°C"
+    end
+    function client:getCurrentUserId()
+        return self.user_id
+    end
     function client:getDashboards()
         return { { url_path = "lovelace" }, { url_path = "e-reader", title = "E-reader" } }
     end
@@ -84,6 +119,8 @@ local function fakeMain(client, cache_dir)
             cache_dir = cache_dir,
             shipped_dir = cache_dir .. "/none", -- the plugin ships no icons
         },
+        states = require("ha_states"):new { client = client, cache_dir = cache_dir, koreader_language = "C" },
+        history = require("ha_history"):new { client = client, cache_dir = cache_dir },
         settings = { data = {} },
         -- As the plugin's own (main.lua), minus writing the settings file.
         saveDashboardCache = function(self, definition)
@@ -520,7 +557,7 @@ describe("HADashboardDialog connectivity", function()
             table.insert(client.dashboard.views[1].cards, { type = "tile", entity = "light.gone" })
             local dashboard = open()
             UIManager:advance(0)
-            assert.are.equal("unavailable", tileTexts(dashboard)["light.gone"])
+            assert.are.equal("Unavailable", tileTexts(dashboard)["light.gone"])
         end)
 
         it("keeps the view as loaded, and shows that one while the dashboard can't be loaded", function()
@@ -568,7 +605,7 @@ describe("HADashboardDialog connectivity", function()
         end)
 
         it("says once how many cards it can't show", function()
-            table.insert(client.dashboard.views[1].cards, { type = "history-graph", entities = { "sensor.temp" } })
+            table.insert(client.dashboard.views[1].cards, { type = "map", entities = { "sensor.temp" } })
             local dashboard = open()
             UIManager:advance(0)
             assert.truthy(UIManager:popupsMatching("can't show: 1")[1])
@@ -578,22 +615,274 @@ describe("HADashboardDialog connectivity", function()
             assert.is_nil(UIManager:popupsMatching("can't show")[1])
         end)
 
-        it("shows the entity's details on a long press", function()
+        --- The more-info window on screen, if any.
+        local function moreInfo()
+            for _, widget in ipairs(UIManager.shown) do
+                if widget.spec then return widget end
+            end
+        end
+
+        it("shows more info on a long press, and on a tap on a tile card (its icon toggles)", function()
             local dashboard = open()
             UIManager:advance(0)
             dashboard.menu.tiles[2].hold_callback()
-            assert.truthy(UIManager:popupsMatching("State: 20")[1])
+            assert.are.equal("20", moreInfo().spec.state)
+            moreInfo().on_close()
+            UIManager.shown = {}
+
+            dashboard.menu.tiles[1].callback()
+            assert.are.equal("off", moreInfo().spec.state)
+            assert.is_false(moreInfo().spec.toggle.on)
+            assert.are.equal(0, #client.service_calls)
+            dashboard.menu.tiles[1].icon_callback()
+            assert.are.same({ domain = "light", service = "toggle", data = { entity_id = "light.desk" } },
+                client.service_calls[1])
+        end)
+
+        it("lets a light's effect be chosen from a list, the current one checked", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            local entity = dashboard.shown_states["light.desk"]
+            entity.attributes.supported_features = 4
+            entity.attributes.effect_list = { "off", "colorloop" }
+            entity.attributes.effect = "off"
+            dashboard.menu.tiles[1].callback()
+            local button = moreInfo().spec.buttons[1]
+            assert.is_nil(button.selected)
+            button.callback()
+            local list = UIManager.shown[#UIManager.shown]
+            assert.are.equal("✓ off", list.buttons[1][1].text)
+            assert.are.equal("colorloop", list.buttons[2][1].text)
+            list.buttons[2][1].callback()
+            assert.are.same({ domain = "light", service = "turn_on", data = { entity_id = "light.desk", effect = "colorloop" } },
+                client.service_calls[1])
+        end)
+
+        it("shows the new state in the more-info window", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            dashboard.menu.tiles[1].callback()
+            client.service_response = { state("light.desk", "on") }
+            moreInfo().spec.toggle.on_callback()
+            assert.are.same({ domain = "light", service = "turn_on", data = { entity_id = "light.desk" } },
+                client.service_calls[1])
+            assert.are.equal("on", moreInfo().spec.state)
+            assert.is_true(moreInfo().spec.toggle.on)
         end)
 
         it("asks first when the card's action wants a confirmation", function()
             client.dashboard.views[1].cards[1].icon_tap_action = { action = "toggle", confirmation = { text = "Sure?" } }
             local dashboard = open()
             UIManager:advance(0)
-            dashboard.menu.tiles[1].callback()
+            dashboard.menu.tiles[1].icon_callback()
             assert.are.equal(0, #client.service_calls)
 
             UIManager:popupsMatching("Sure?")[1].ok_callback()
             assert.are.equal(1, #client.service_calls)
+        end)
+
+        it("leaves out a hidden name and icon, but keeps the name for a confirmation", function()
+            client.dashboard.views[1].cards = {
+                { type = "button", entity = "light.desk", show_name = false,
+                  tap_action = { action = "toggle", confirmation = true } },
+                { type = "button", entity = "sensor.temp", show_icon = false, show_state = true },
+            }
+            local dashboard = open()
+            UIManager:advance(0)
+            local icon_only, text_only = dashboard.menu.tiles[1], dashboard.menu.tiles[2]
+            assert.is_false(icon_only.show_name)
+            assert.truthy(icon_only.icon)
+            assert.is_nil(icon_only.bottom_text)
+            assert.is_nil(text_only.icon)
+            assert.are.equal("20", text_only.bottom_text)
+
+            icon_only.callback()
+            assert.truthy(UIManager:popupsMatching("light.desk")[1]) -- "Run the action of light.desk?"
+        end)
+
+        it("hides a card while its visibility conditions don't hold, and shows it when they do", function()
+            client.states["person.alex"] = state("person.alex", "away")
+            client.dashboard.views[1].cards[1].visibility = {
+                { condition = "state", entity = "person.alex", state = "home" } }
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.is_nil(tileTexts(dashboard)["light.desk"])
+
+            client.states["person.alex"] = state("person.alex", "home")
+            UIManager:advance(POLL)
+            assert.are.equal("off", tileTexts(dashboard)["light.desk"])
+        end)
+
+        it("shows a card for some users only to them", function()
+            client.user_id = "someone-else"
+            client.dashboard.views[1].cards[1].visibility = { { condition = "user", users = { "me" } } }
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.is_nil(tileTexts(dashboard)["light.desk"])
+            assert.are.equal("someone-else", main.user_id)
+        end)
+
+        it("shows states as Home Assistant does, asking for its translations once", function()
+            client.translations = { ["component.light.entity_component._.state.off"] = "Off" }
+            client.entity_display = { { ei = "sensor.temp", pl = "demo", dp = 1 } }
+            client.states["sensor.temp"].attributes.unit_of_measurement = "°C"
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.are.same({ ["light.desk"] = "Off", ["sensor.temp"] = "20.0 °C" }, tileTexts(dashboard))
+
+            dashboard:refresh()
+            assert.are.equal(1, client.translation_requests)
+        end)
+
+        it("puts a vacuum's command buttons under its tile, and runs them", function()
+            client.states["vacuum.robot"] = { entity_id = "vacuum.robot", state = "docked",
+                attributes = { friendly_name = "Robot", supported_features = 8192 + 4 + 8 + 16 + 4096 } }
+            client.dashboard.views[1].cards = { { type = "tile", entity = "vacuum.robot",
+                features = { { type = "vacuum-commands" } } } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local buttons = dashboard.menu.tiles[1].feature_buttons
+            assert.are.equal(3, #buttons)
+            assert.is_false(buttons[2].enabled) -- stop, while docked
+
+            buttons[1].callback()
+            assert.are.same({ domain = "vacuum", service = "start", data = { entity_id = "vacuum.robot" } },
+                client.service_calls[1])
+        end)
+
+        it("puts a light's brightness bar under its tile, which sets the brightness", function()
+            client.states["light.lamp"] = { entity_id = "light.lamp", state = "on",
+                attributes = { brightness = 128, supported_color_modes = { "brightness" } } }
+            client.dashboard.views[1].cards = { { type = "light", entity = "light.lamp" } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local bar = dashboard.menu.tiles[1].level_bar
+            assert.are.equal(5, bar.position)
+            assert.is_true(bar.enabled)
+
+            bar.callback(8)
+            assert.are.same({ domain = "light", service = "turn_on", data = { entity_id = "light.lamp", brightness_pct = 80 } },
+                client.service_calls[1])
+        end)
+
+        it("shows a switch for an entities row that turns on and off, which toggles it", function()
+            client.states["switch.tree"] = { entity_id = "switch.tree", state = "off", attributes = {} }
+            client.states["light.gone"] = { entity_id = "light.gone", state = "unavailable", attributes = {} }
+            client.dashboard.views[1].cards = { { type = "entities", entities = { "switch.tree", "light.gone" },
+                tap_action = { action = "none" } } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local tree, gone = dashboard.menu.tiles[1], dashboard.menu.tiles[2]
+            assert.is_false(tree.switch)
+            assert.is_true(tree.switch_enabled)
+            assert.is_nil(tree.bottom_text)
+            assert.is_false(gone.switch_enabled)
+
+            tree.switch_callback()
+            assert.are.same({ domain = "switch", service = "toggle", data = { entity_id = "switch.tree" } },
+                client.service_calls[1])
+        end)
+
+        it("draws a sensor's graph from its history up to its current state", function()
+            client.states["sensor.temp"].attributes.unit_of_measurement = "°C"
+            client.dashboard.views[1].cards = { { type = "sensor", entity = "sensor.temp", graph = "line" } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local tile = dashboard.menu.tiles[1]
+            -- Laid out as Home Assistant's sensor card: the value large, its unit small.
+            assert.is_true(tile.large_value)
+            assert.are.same({ "20", "°C" }, { tile.bottom_text, tile.unit })
+            local graph = tile.graph
+            assert.are.equal("°C", graph.unit)
+            local points = graph.series[1].points
+            assert.are.same({ 18, 19, 20 }, { points[1].v, points[2].v, points[3].v }) -- the last one: now
+            assert.are.equal(24 * 3600, graph.t1 - graph.t0)
+        end)
+
+        it("asks for history at most every few minutes, and redraws when it comes in", function()
+            client.states["sensor.temp"].attributes.unit_of_measurement = "°C"
+            client.dashboard.views[1].cards = { { type = "sensor", entity = "sensor.temp", graph = "line" } }
+            local clock = 1796034031
+            main.history.clock = function() return clock end
+            local dashboard = open()
+            UIManager:advance(0)
+            local draws = dashboard.menu.draws
+            UIManager:advance(POLL)
+            assert.are.equal(1, client.history_requests)
+            assert.are.equal(draws, dashboard.menu.draws) -- nothing new to draw
+
+            clock = clock + 300
+            UIManager:advance(POLL)
+            assert.are.equal(2, client.history_requests)
+            assert.are.equal(draws + 1, dashboard.menu.draws)
+        end)
+
+        it("makes a graph tile of a statistics graph card, from Home Assistant's statistics", function()
+            client.states["sensor.temp"].attributes.unit_of_measurement = "°C"
+            client.dashboard.views[1].cards = { { type = "statistics-graph", title = "Week", days_to_show = 7,
+                period = "hour", stat_types = { "mean" }, entities = { "sensor.temp" } } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local item = dashboard.menu.tiles[1]
+            assert.are.equal("Week", item.top_text)
+            -- The statistics only, without the current state added.
+            local points = item.graph_card.series[1].points
+            assert.are.same({ 15, 16 }, { points[1].v, points[2].v })
+            assert.are.equal(2, #points)
+            assert.are.equal("hour", client.statistics_asked.period)
+            assert.are.equal("mean", client.statistics_asked.stat)
+        end)
+
+        it("makes a graph tile of the numeric entities of a history graph card, with one unit", function()
+            client.states["sensor.temp"].attributes.unit_of_measurement = "°C"
+            client.states["sensor.humidity"] = { entity_id = "sensor.humidity", state = "48",
+                attributes = { unit_of_measurement = "%" } }
+            client.dashboard.views[1].cards = { { type = "history-graph", title = "Climate",
+                entities = { "light.desk", "sensor.temp", "sensor.humidity" } } }
+            local dashboard = open()
+            UIManager:advance(0)
+            local item = dashboard.menu.tiles[1]
+            assert.are.equal("Climate", item.top_text)
+            assert.are.equal(1, #item.graph_card.series) -- the light isn't a number; % is another unit
+            assert.are.equal("sensor.temp", item.graph_card.series[1].name)
+        end)
+
+        it("shows the attribute an entity card asks for", function()
+            client.states["sensor.temp"].attributes.battery = 80
+            client.dashboard.views[1].cards[2].attribute = "battery"
+            client.dashboard.views[1].cards[2].unit = "%"
+            local dashboard = open()
+            UIManager:advance(0)
+            assert.are.equal("80%", tileTexts(dashboard)["sensor.temp"])
+        end)
+
+        it("shows a button without an entity by name only, and runs its action", function()
+            table.insert(client.dashboard.views[1].cards, { type = "button", name = "Good night",
+                tap_action = { action = "perform-action", perform_action = "script.turn_on",
+                    target = { entity_id = "script.good_night" } } })
+            local dashboard = open()
+            UIManager:advance(0)
+            local button = dashboard.menu.tiles[3]
+            assert.are.equal("Good night", button.top_text)
+            assert.is_nil(button.bottom_text)
+            assert.is_nil(button.hold_callback) -- no entity to show details of
+
+            button.callback()
+            assert.are.same({ domain = "script", service = "turn_on", data = { entity_id = "script.good_night" } },
+                client.service_calls[1])
+        end)
+
+        it("goes to another view with a navigate button", function()
+            table.insert(client.dashboard.views, { title = "Sensors", cards = { { type = "entity", entity = "sensor.temp" } } })
+            table.insert(client.dashboard.views[1].cards, { type = "button", name = "More",
+                tap_action = { action = "navigate", navigation_path = "/lovelace/1" } })
+            local dashboard = open()
+            UIManager:advance(0)
+
+            dashboard.menu.tiles[3].callback()
+            assert.are.equal("Sensors", dashboard.menu.title)
+            assert.are.equal(2, main.settings.data.view) -- the view's own key
+            assert.are.equal(0, #client.service_calls)
         end)
 
         it("switches to another view or dashboard from the menu icon", function()
@@ -616,7 +905,7 @@ describe("HADashboardDialog connectivity", function()
             assert.are.equal("✓ Overview", dashboards.buttons[1][1].text)
             dashboards.buttons[2][1].callback()
             assert.are.equal("e-reader", client.dashboard_url_path)
-            assert.is_nil(main.settings.data.view)
+            assert.are.equal("home", main.settings.data.view) -- its first view, by its own key
         end)
     end)
 
@@ -634,11 +923,34 @@ describe("HADashboardDialog connectivity", function()
             UIManager:advance(0)
             client.service_response = { state("light.desk", "on"), state("light.other", "off") }
 
-            deskTile(dashboard).callback()
+            deskTile(dashboard).icon_callback()
 
             assert.are.same({ domain = "light", service = "toggle", data = { entity_id = "light.desk" } },
                 client.service_calls[1])
             assert.are.same({ ["light.desk"] = "on", ["sensor.temp"] = "20" }, tileTexts(dashboard))
+        end)
+
+        it("looks again soon after an action, for what the device reports a moment later", function()
+            local dashboard = open()
+            UIManager:advance(0)
+            local fetches = client.fetches
+            client.service_response = {} -- Home Assistant answered before the light changed
+
+            deskTile(dashboard).icon_callback()
+            assert.are.same({ ["light.desk"] = "off", ["sensor.temp"] = "20" }, tileTexts(dashboard))
+
+            client.states["light.desk"] = state("light.desk", "on")
+            UIManager:advance(2)
+            assert.are.equal(fetches + 1, client.fetches)
+            assert.are.same({ ["light.desk"] = "on", ["sensor.temp"] = "20" }, tileTexts(dashboard))
+            UIManager:advance(4)
+            assert.are.equal(fetches + 2, client.fetches)
+            -- Then back to polling every 30 seconds, without piling up.
+            UIManager:advance(POLL - 1)
+            assert.are.equal(fetches + 2, client.fetches)
+            UIManager:advance(1)
+            assert.are.equal(fetches + 3, client.fetches)
+            assert.are.equal(1, UIManager:taskCount())
         end)
 
         it("shows an error when Home Assistant can't be reached", function()
@@ -646,7 +958,7 @@ describe("HADashboardDialog connectivity", function()
             UIManager:advance(0)
             client.down = true
 
-            deskTile(dashboard).callback()
+            deskTile(dashboard).icon_callback()
 
             assert.truthy(UIManager:popupsMatching("Couldn't run toggle")[1])
             assert.are.equal("off", tileTexts(dashboard)["light.desk"])
@@ -666,7 +978,7 @@ describe("HADashboardDialog connectivity", function()
             it("waits for the network instead of failing, then runs the action", function()
                 local dashboard = wakeWithoutWifi()
 
-                deskTile(dashboard).callback()
+                deskTile(dashboard).icon_callback()
                 assert.are.equal(0, #client.service_calls)
                 assert.truthy(UIManager:popupsMatching("Waiting for network")[1]) -- the tap shows
                 assert.is_nil(fakes.NetworkMgr.when_connected) -- no "turn on Wi-Fi?" prompt
@@ -681,7 +993,7 @@ describe("HADashboardDialog connectivity", function()
 
             it("drops the action when Wi-Fi takes too long, or the device sleeps again", function()
                 local dashboard = wakeWithoutWifi()
-                deskTile(dashboard).callback()
+                deskTile(dashboard).icon_callback()
                 UIManager:advance(dashboard.pending_action_timeout)
                 fakes.NetworkMgr.connected = true
                 dashboard:onNetworkConnected()
@@ -690,7 +1002,7 @@ describe("HADashboardDialog connectivity", function()
                 fakes.NetworkMgr.connected = false
                 dashboard:onSuspend()
                 dashboard:onResume()
-                deskTile(dashboard).callback()
+                deskTile(dashboard).icon_callback()
                 dashboard:onSuspend()
                 fakes.NetworkMgr.connected = true
                 dashboard:onResume()
@@ -705,7 +1017,7 @@ describe("HADashboardDialog connectivity", function()
             fakes.NetworkMgr.connected = false
             fakes.NetworkMgr.pending_connectivity_check = false
 
-            deskTile(dashboard).callback()
+            deskTile(dashboard).icon_callback()
             assert.are.equal(0, #client.service_calls)
 
             fakes.NetworkMgr.connected = true

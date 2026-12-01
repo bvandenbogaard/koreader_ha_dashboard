@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
+#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant-Dashboard"
 
@@ -16,81 +16,85 @@ msgstr "Home Assistant-Dashboard"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "Eine Erweiterung für KOReader, mit der du an Home Assistant angeschlossene Geräte steuern kannst."
 
-#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "Ungültige Antwort"
 
-#: ha_client.lua:111
+#: ha_client.lua:112
 msgid "Token not accepted, check your token"
 msgstr "Token nicht akzeptiert, bitte Token prüfen"
 
-#: ha_client.lua:114
+#: ha_client.lua:115
 msgid "Unexpected API response, check your URL"
 msgstr "Unerwartete API-Antwort, bitte URL prüfen"
 
-#: ha_client.lua:117
+#: ha_client.lua:118
 msgid "API not found, check your URL"
 msgstr "API nicht gefunden, bitte URL prüfen"
 
-#: ha_client.lua:124
+#: ha_client.lua:125
 msgid "Request failed with status %1"
 msgstr "Anfrage fehlgeschlagen mit Status %1"
 
-#: ha_client.lua:138
+#: ha_client.lua:139
 msgid "Host response was not OK, check your URL"
 msgstr "Antwort des Hosts nicht in Ordnung, bitte URL prüfen"
 
-#: ha_client.lua:315
+#: ha_client.lua:478
 msgid "Couldn't create a token: %1"
 msgstr "Token konnte nicht erstellt werden: %1"
 
-#: ha_dashboard_dialog.lua:290
+#: ha_dashboard_dialog.lua:292
 msgid "Loading…"
 msgstr "Laden…"
 
-#: ha_dashboard_dialog.lua:316
+#: ha_dashboard_dialog.lua:318
 msgid "Couldn't load the dashboard: %1"
 msgstr "Dashboard konnte nicht geladen werden: %1"
 
-#: ha_dashboard_dialog.lua:319
+#: ha_dashboard_dialog.lua:321
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "Home Assistant erstellt dieses Dashboard selbst, daher hat es keine Karten zum Anzeigen. Übernimm in Home Assistant die Kontrolle darüber oder wähle mit dem Menüsymbol ein anderes Dashboard."
 
-#: ha_dashboard_dialog.lua:323
+#: ha_dashboard_dialog.lua:325
 msgid "This dashboard has no views yet."
 msgstr "Dieses Dashboard hat noch keine Ansichten."
 
-#: ha_dashboard_dialog.lua:361
+#: ha_dashboard_dialog.lua:398
 msgid "Cards on this view the reader can't show: %1"
 msgstr "Karten in dieser Ansicht, die der Reader nicht anzeigen kann: %1"
 
-#: ha_dashboard_dialog.lua:380
+#: ha_dashboard_dialog.lua:417
 msgid "HA Dashboard offline: %1"
 msgstr "HA-Dashboard offline: %1"
 
-#: ha_dashboard_dialog.lua:521
+#: ha_dashboard_dialog.lua:709
 msgid "Run the action of %1?"
 msgstr "Aktion von %1 ausführen?"
 
-#: ha_dashboard_dialog.lua:538
+#: ha_dashboard_dialog.lua:731
 msgid "Couldn't run %1: %2"
 msgstr "%1 konnte nicht ausgeführt werden: %2"
 
-#: ha_dashboard_dialog.lua:581
+#: ha_dashboard_dialog.lua:776
 msgid "Other dashboard…"
 msgstr "Anderes Dashboard…"
 
-#: ha_dashboard_dialog.lua:599
+#: ha_dashboard_dialog.lua:794
 msgid "Couldn't load the dashboards: %1"
 msgstr "Dashboards konnten nicht geladen werden: %1"
 
-#: ha_dashboard_dialog.lua:607
+#: ha_dashboard_dialog.lua:802
 msgid "Overview"
 msgstr "Übersicht"
 
-#: ha_dashboard_dialog.lua:618
+#: ha_dashboard_dialog.lua:813
 msgid "Dashboard"
 msgstr "Dashboard"
+
+#: ha_dashboard_dialog.lua:955
+msgid "Last changed"
+msgstr "Zuletzt geändert"
 
 #: ha_login_dialog.lua:20
 msgid "1 month"
@@ -148,7 +152,7 @@ msgstr "Falscher Code, bitte erneut versuchen"
 msgid "Two-factor authentication code"
 msgstr "Code der Zwei-Faktor-Authentifizierung"
 
-#: ha_settings_dialog.lua:39 main.lua:65
+#: ha_settings_dialog.lua:39 main.lua:72
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant-Dashboard-Einstellungen"
 
@@ -184,15 +188,11 @@ msgstr ""
 "Test fehlgeschlagen: %1\n"
 "Einstellungen trotzdem verwenden?"
 
-#: ha_util.lua:99
-msgid "State"
-msgstr "Zustand"
+#: ha_util.lua:178
+msgid "Unavailable"
+msgstr "Nicht verfügbar"
 
-#: ha_util.lua:104
-msgid "Last changed"
-msgstr "Zuletzt geändert"
-
-#: main.lua:201
+#: main.lua:209
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,10 +200,14 @@ msgstr ""
 "Willkommen beim Home Assistant-Dashboard!\n"
 "Bitte gib die URL und den Token deines Home Assistant in den Einstellungen ein."
 
-#: main.lua:203
+#: main.lua:211
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
 msgstr ""
 "Willkommen beim Home Assistant-Dashboard!\n"
 "Bitte bestätige die URL und den Token deines Home Assistant in den Einstellungen."
+
+#: moreinfo.lua:169
+msgid "Attributes"
+msgstr "Attribute"

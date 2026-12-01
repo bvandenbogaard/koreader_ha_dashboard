@@ -15,6 +15,9 @@ local HADashboardDialog = require("ha_dashboard_dialog")
 local HASettingsDialog = require("ha_settings_dialog")
 local HAClient = require("ha_client")
 local HAIcons = require("ha_icons")
+local HAStates = require("ha_states")
+local HAHistory = require("ha_history")
+local HAImages = require("ha_images")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local util = require("util")
@@ -37,6 +40,10 @@ local DEFAULT_SETTINGS = {
 ---@field updated boolean|nil "The settings changed and still need saving"
 ---@field client HAClient "Client for the configured Home Assistant"
 ---@field icons HAIcons "Tile icons, fetched from that Home Assistant"
+---@field states HAStates "How that Home Assistant shows states: its translations and display precision"
+---@field history HAHistory "Sensor history for the graphs"
+---@field images HAImages "Pictures for the picture cards"
+---@field user_id string|nil "The Home Assistant user of the token, once asked for"
 ---@field dashboard_dialog HADashboardDialog|nil "The open dashboard, if any"
 ---@field show_welcome_message boolean "There was no settings file: welcome the user first"
 local HADashboard = WidgetContainer:extend {
@@ -76,6 +83,10 @@ function HADashboard:_connect()
         token = self.settings.data.token,
     }
     self.icons = HAIcons:new { client = self.client }
+    self.states = HAStates:new { client = self.client }
+    self.history = HAHistory:new { client = self.client }
+    self.images = HAImages:new { client = self.client }
+    self.user_id = nil -- asked for when a dashboard has cards only some users see
 end
 
 --- Load the settings file, or the defaults when there is none yet. Settings

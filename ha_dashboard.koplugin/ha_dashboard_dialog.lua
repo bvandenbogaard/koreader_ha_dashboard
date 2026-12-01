@@ -17,9 +17,11 @@ local ConfirmBox = require("ui/widget/confirmbox")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
 local Screen = require("device").screen
-local TextViewer = require("ui/widget/textviewer")
 local UIManager = require("ui/uimanager")
+local HAClimate = require("ha_climate")
+local HAImages = require("ha_images")
 local HALovelace = require("ha_lovelace")
+local MoreInfo = require("moreinfo")
 local HAUtil = require("ha_util")
 local TileGridMenu = require("tilemenu")
 local _ = require("ha_gettext")
@@ -46,6 +48,8 @@ local logger = require("logger")
 ---@field pending_action_task function|nil "Scheduled forgetting of pending_action"
 ---@field wifi_grace_period number "Seconds Wi-Fi gets to reconnect after waking before the warning shows"
 ---@field poll_task function "Scheduled refresh, kept so it can be unscheduled"
+---@field after_action_polls table "Seconds to the quick refreshes after an action, one after the other"
+---@field quick_polls table|nil "The quick refreshes still to come after an action"
 ---@field icon_fetch_task function|nil "Scheduled icon download, if any"
 ---@field warning_task function|nil "Network warning waiting for Wi-Fi after waking, if any"
 ---@field loading_message any "\"Loading…\" popup while the first states load"
@@ -70,6 +74,10 @@ function HADashboardDialog:new(main)
         definition = main.settings.data.dashboard_cache,
         skipped_noted = false,
         poll_interval = 30,
+        -- Home Assistant often answers a service call before the device has
+        -- changed (a light reports its new brightness a moment later): look
+        -- again soon after, rather than at the next poll.
+        after_action_polls = { 2, 4 },
         -- Restoring Wi-Fi after waking can take up to 45 seconds in KOReader.
         pending_action_timeout = 60,
         wifi_grace_period = 15,
@@ -368,10 +376,28 @@ function HADashboardDialog:_loadDefinition()
         return
     end
     if not sameValue(definition, self.main.settings.data.dashboard_cache) then
+        -- The view's own key, also when it was chosen by its number in a navigation path.
+        self.main.settings.data.view = definition.view
         self.main:saveDashboardCache(definition)
+    end
+    if not (self.definition and self.definition.url_path == definition.url_path
+            and self.definition.view == definition.view) then
+        self.menu.page = 1 -- another view starts at its first page
     end
     self.definition = definition
     self.menu:setTitle(titleOf(definition))
+    -- What's needed to show the states as Home Assistant does, and who's looking
+    -- when some cards show only for some users. Once a session; kept for offline use.
+    local ids, about_user = self:_entityIds()
+    local list = {}
+    for entity_id in pairs(ids) do table.insert(list, entity_id) end
+    table.sort(list)
+    self.main.states:prepare(list)
+    if about_user and not self.main.user_id then
+        local user_id, user_err = self.main.client:getCurrentUserId()
+        self.main.user_id = user_id
+        if not user_id then logger.warn("HADashboard: couldn't get the user:", user_err) end
+    end
     if definition.skipped > 0 and not self.skipped_noted then
         self.skipped_noted = true
         UIManager:show(InfoMessage:new {
@@ -398,26 +424,161 @@ function HADashboardDialog:_refreshStates(only_changes)
     else
         self.error_message = closePopup(self.error_message)
         local states = self:_tileStates(all_states)
+        -- Graphs' history, at most every few minutes (see HAHistory).
+        local requests = self:_historyRequests()
+        local history_changed = #requests > 0 and self.main.history:prepare(requests)
+        -- Pictures: new ones, and a camera's snapshot every few minutes (see HAImages).
+        local pictures = self:_pictureSources(states)
+        local pictures_changed = #pictures > 0 and self.main.images:prepare(pictures)
         -- Redrawing an unchanged dashboard only adds e-ink ghosting.
-        if not (only_changes and self.shown_states and statesSignature(states) == self.shown_signature) then
+        if history_changed or pictures_changed
+            or not (only_changes and self.shown_states and statesSignature(states) == self.shown_signature) then
             self:_showStates(states)
         end
     end
 
     -- The device may have gone to sleep or offline during the request.
     if self:_canPoll() then
-        UIManager:scheduleIn(self.poll_interval, self.poll_task)
+        local quick = self.quick_polls and table.remove(self.quick_polls, 1)
+        UIManager:scheduleIn(quick or self.poll_interval, self.poll_task)
     end
 end
 
---- The states of the entities that have a tile.
+--- The entities the view shows, or whose state decides whether a card shows.
+---@private
+---@return table "Set of entity IDs"
+---@return boolean "Whether some card shows only for some users"
+function HADashboardDialog:_entityIds()
+    local ids = {}
+    local items = self.definition and self.definition.tiles or {}
+    for _, tile in ipairs(items) do
+        if tile.entity_id then
+            ids[tile.entity_id] = true
+        end
+        for _, entity in ipairs(tile.history and tile.history.entities or {}) do
+            ids[entity.entity_id] = true
+        end
+        for _, glance in ipairs(tile.glance or {}) do
+            ids[glance.entity_id] = true
+        end
+        if tile.picture then
+            for _, field in ipairs({ "entity", "state_entity" }) do
+                if tile.picture[field] then
+                    ids[tile.picture[field]] = true
+                end
+            end
+        end
+    end
+    return HALovelace.conditionEntities(items, ids)
+end
+
+--- The history the view's graphs need: { { entity_id, hours } }.
+---@private
+---@return table
+function HADashboardDialog:_historyRequests()
+    local requests = {}
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        if tile.graph and tile.entity_id then
+            table.insert(requests, { entity_id = tile.entity_id, hours = tile.graph.hours })
+        end
+        for _, entity in ipairs(tile.history and tile.history.entities or {}) do
+            table.insert(requests, { entity_id = entity.entity_id, hours = tile.history.hours,
+                statistics = tile.history.statistics })
+        end
+    end
+    return requests
+end
+
+-- States whose icon is gray on a picture (Home Assistant's STATES_OFF, and no state).
+local OFF_STATES = {
+    off = true, closed = true, locked = true,
+    [HAUtil.State.UNAVAILABLE] = true, [HAUtil.State.UNKNOWN] = true,
+}
+
+--- Where the view's pictures come from now (see HAImages.source).
+---@private
+---@param entity_states table "Entity states indexed by entity ID"
+---@return table "{ { key, path, version } }"
+function HADashboardDialog:_pictureSources(entity_states)
+    local sources = {}
+    local now = os.time()
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        -- A media control card's artwork is its player's picture.
+        local picture = tile.picture or (tile.media and { entity = tile.entity_id })
+        local source = picture and HAImages.source(picture, entity_states, now)
+        if source then
+            table.insert(sources, source)
+        end
+    end
+    return sources
+end
+
+--- Whether an entity's state is a number Home Assistant would draw a graph of:
+--- it has a unit or a state class.
+local function isNumeric(entity)
+    local attributes = type(entity) == "table" and type(entity.attributes) == "table" and entity.attributes or {}
+    return tonumber(entity and entity.state) ~= nil
+        and (attributes.unit_of_measurement ~= nil or attributes.state_class ~= nil)
+end
+
+--- What a graph shows: the numeric entities' history over `hours` (up to their
+--- current state) or their statistics, and their unit. Entities with another
+--- unit than the first are left out, as the graph has one scale.
+---@private
+---@param entities table "{ { entity_id, name } }"
+---@param source table "{ hours } for history, or { hours, statistics = { days, period, stat } }"
+---@param entity_states table "Entity states indexed by entity ID"
+---@return table|nil "{ series, t0, t1, unit, language }, or nil when none is numeric"
+function HADashboardDialog:_graph(entities, source, entity_states)
+    local now = os.time()
+    local hours = tonumber(source.hours) or 24
+    local graph = { series = {}, t0 = now - hours * 3600, t1 = now, language = self.main.states:language() }
+    for _, config in ipairs(entities) do
+        local entity = entity_states[config.entity_id]
+        if isNumeric(entity) then
+            local unit = entity.attributes.unit_of_measurement
+            if #graph.series == 0 then
+                graph.unit = unit
+            end
+            if unit == graph.unit then
+                local points = {}
+                for i, point in ipairs(self.main.history:series(config.entity_id, source) or {}) do
+                    points[i] = point
+                end
+                if not source.statistics then
+                    -- History goes up to now; statistics are per hour (or day ...), as in Home Assistant.
+                    table.insert(points, { t = now, v = tonumber(entity.state) })
+                end
+                table.insert(graph.series, {
+                    points = points,
+                    name = config.name or HAUtil.entityName(entity),
+                })
+            end
+        end
+    end
+    return #graph.series > 0 and graph or nil
+end
+
+--- The reader's screen width in CSS pixels, for "screen" visibility conditions
+--- (media queries such as "(max-width: 767px)" for a phone).
+---@private
+---@return number|nil
+function HADashboardDialog:_screenWidth()
+    if not (Screen.getWidth and Screen.getDPI) then
+        return nil
+    end
+    -- CSS pixels are about 1/160 inch on phones and tablets.
+    return math.floor(Screen:getWidth() * 160 / Screen:getDPI())
+end
+
+--- The states of the entities that have a tile, or decide whether one shows.
 ---@private
 ---@param all_states table "All entity states indexed by entity ID"
 ---@return table "Entity states indexed by entity ID"
 function HADashboardDialog:_tileStates(all_states)
     local states = {}
-    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
-        states[tile.entity_id] = all_states[tile.entity_id]
+    for entity_id in pairs(self:_entityIds()) do
+        states[entity_id] = all_states[entity_id]
     end
     return states
 end
@@ -429,6 +590,8 @@ function HADashboardDialog:_showStates(entity_states)
     self.shown_states = entity_states
     self.shown_signature = statesSignature(entity_states)
     self.menu:setTiles(self:_buildTiles(entity_states))
+    -- The more-info window on top shows the new state too.
+    self:_refreshMoreInfo()
     self:_scheduleIconFetch()
 end
 
@@ -450,7 +613,7 @@ function HADashboardDialog:_scheduleIconFetch()
         end
         table.sort(names)
         if self.main.icons:fetch(names) > 0 and self.shown_states then
-            self.menu:setTiles(self:_buildTiles(self.shown_states))
+            self:_showStates(self.shown_states) -- the tiles, and the more-info window if open
         end
     end
     UIManager:scheduleIn(1, self.icon_fetch_task)
@@ -458,12 +621,21 @@ end
 
 --- The best icon available now for an entity's tile, noting better ones still to fetch.
 ---@private
----@param entity table "Entity state object from the Home Assistant API"
----@param chosen string|nil "Icon set on the card"
+---@param entity table|nil "Entity state object from the Home Assistant API; nil for a button without one"
+---@param tile table "The tile of the definition, with the icon set on the card"
 ---@return string
-function HADashboardDialog:_tileIcon(entity, chosen)
-    local candidates = self.main.icons:candidatesFor(entity)
-    local preferred = { chosen }
+function HADashboardDialog:_tileIcon(entity, tile)
+    local candidates
+    if entity then
+        candidates = self.main.icons:candidatesFor(entity)
+    elseif tile.action.navigate then
+        candidates = { "mdi:arrow-right-circle" }
+    else
+        -- The icon of the domain whose action it runs (a script's, a scene's), else a button.
+        candidates = { HAUtil.entityIconCandidates({ entity_id = tile.action.domain .. ".button" })[4],
+            "mdi:gesture-tap-button" }
+    end
+    local preferred = { tile.icon }
     for i = 1, HAUtil.ICON_CANDIDATES do
         preferred[i + 1] = candidates[i]
     end
@@ -518,23 +690,27 @@ function HADashboardDialog:_setPendingAction(run)
     end
 end
 
---- A tile was tapped: ask first when the card wants a confirmation, then run its
---- action as soon as there's a network.
+--- A tile (or its icon) was tapped: ask first when the card wants a
+--- confirmation, then open more-info, or run the action as soon as there's a network.
 ---@private
----@param tile table "A tile of the definition"
+---@param action table "A tile's action or icon_action"
 ---@param name string "The name the tile shows"
-function HADashboardDialog:_tapTile(tile, name)
+function HADashboardDialog:_tapTile(action, name)
     local function run()
+        if action.more_info then
+            self:_showMoreInfo(action.entity_id, name)
+            return
+        end
         self:_whenConnected(function()
-            self:_runAction(tile.action)
+            self:_runAction(action)
         end)
     end
-    if not tile.action.confirm then
+    if not action.confirm then
         run()
         return
     end
     UIManager:show(ConfirmBox:new {
-        text = type(tile.action.confirm) == "string" and tile.action.confirm
+        text = type(action.confirm) == "string" and action.confirm
             or T(_("Run the action of %1?"), name),
         ok_callback = run,
     })
@@ -542,8 +718,13 @@ end
 
 --- Run a tile's tap action and show the states Home Assistant sends back.
 ---@private
----@param action table "{ toggle = true, entity_id } or { domain, service, data }"
+---@param action table "{ toggle = true, entity_id }, { domain, service, data } or { navigate = { url_path, view } }"
 function HADashboardDialog:_runAction(action)
+    if action.navigate then
+        -- To a view of this or another dashboard, as chosen with the menu icon.
+        self.main:chooseView(action.navigate.url_path, action.navigate.view)
+        return
+    end
     local entity_states = self.shown_states or {}
     local domain, service, data = action.domain, action.service, action.data
     if action.toggle then
@@ -564,7 +745,21 @@ function HADashboardDialog:_runAction(action)
             end
         end
     end
+    -- A new picture it brought (the next track's artwork) shows right away too.
+    local pictures = self:_pictureSources(entity_states)
+    if #pictures > 0 then
+        self.main.images:prepare(pictures)
+    end
     self:_showStates(entity_states)
+    -- And what the device reports a moment later.
+    if self:_canPoll() then
+        self.quick_polls = {}
+        for i = 2, #self.after_action_polls do
+            self.quick_polls[i - 1] = self.after_action_polls[i]
+        end
+        cancelTask(self.poll_task)
+        UIManager:scheduleIn(self.after_action_polls[1], self.poll_task)
+    end
 end
 
 --- Show an entity's state and attributes, as a stand-in for Home Assistant's more-info.
@@ -572,10 +767,7 @@ end
 ---@param entity table "Entity state object from the Home Assistant API"
 ---@param name string "The name the tile shows"
 function HADashboardDialog:_showDetails(entity, name)
-    UIManager:show(TextViewer:new {
-        title = name,
-        text = HAUtil.entityDetails(entity),
-    })
+    self:_showMoreInfo(entity.entity_id, name)
 end
 
 --- The menu icon: choose another view of this dashboard, or another dashboard.
@@ -638,35 +830,631 @@ function HADashboardDialog:_chooseDashboard()
     UIManager:show(dialog)
 end
 
---- The tiles for the menu, in the dashboard's order.
+--- The menu item for one tile of the definition.
 ---@private
+---@param tile table "A tile of the definition"
 ---@param entity_states table "Entity states indexed by entity ID"
----@return table "Tiles for TileGridMenu"
-function HADashboardDialog:_buildTiles(entity_states)
-    local tiles = {}
-    self.missing_icons = {}
+---@return table "A tile for TileGridMenu"
+function HADashboardDialog:_menuTile(tile, entity_states)
+    -- An entity Home Assistant doesn't have (any more) shows as unavailable.
+    -- A button without an entity has a name of its own, and no state or details.
+    local entity = tile.entity_id and (entity_states[tile.entity_id]
+        or { entity_id = tile.entity_id, state = HAUtil.State.UNAVAILABLE, attributes = {} })
+    local name = tile.name or HAUtil.entityName(entity)
+    if tile.picture then
+        return self:_pictureTile(tile, entity, entity_states)
+    end
+    local item = {
+        span = tile.span,
+        vertical = tile.vertical,
+        -- A hidden name is still the tile's name, e.g. in a confirmation.
+        show_name = not tile.hide_name,
+        icon = not tile.hide_icon and self:_tileIcon(entity, tile) or nil,
+        top_text = name,
+        bottom_text = entity and not tile.hide_state and (tile.attribute
+            and self.main.states:attributeText(entity, tile.attribute, tile.unit)
+            or self.main.states:text(entity, tile.unit)) or nil,
+        callback = function()
+            if tile.action then
+                self:_tapTile(tile.action, name)
+            end
+        end,
+        -- A tile card's icon that does something of its own (toggles a light, runs a
+        -- scene) sits on a disc, as in Home Assistant, where it's a button.
+        icon_callback = tile.icon_action and function()
+            self:_tapTile(tile.icon_action, name)
+        end or nil,
+        icon_circle = tile.icon_action ~= nil,
+        hold_callback = entity and function()
+            self:_showDetails(entity, name)
+        end or nil,
+        feature_buttons = entity and self:_featureButtons(tile, entity) or nil,
+    }
+    for _i, feature in ipairs(entity and tile.features or {}) do
+        if feature.type == "light-brightness" then
+            item.level_bar = self:_brightnessBar(entity)
+        end
+    end
+    if tile.media and entity and HAUtil.domainOf(entity.entity_id) == "media_player" then
+        item.media = self:_media(entity, name)
+    end
+    local is_climate = entity and HAUtil.domainOf(entity.entity_id) == "climate"
+    if tile.thermostat and is_climate then
+        item.thermostat = self:_thermostat(entity)
+    end
+    for _i, feature in ipairs(is_climate and tile.features or {}) do
+        if feature.type == "target-temperature" then
+            item.temperature_bar = self:_climate(entity)
+        end
+    end
+    if tile.switch and entity then
+        -- As Home Assistant's: on unless off (or closed), gray while unavailable;
+        -- a tap on it toggles, whatever the tile's own tap does.
+        local state = entity.state
+        item.switch = state ~= "off" and state ~= "closed" and state ~= HAUtil.State.UNAVAILABLE
+            and state ~= HAUtil.State.UNKNOWN
+        item.switch_enabled = state ~= HAUtil.State.UNAVAILABLE
+        item.switch_callback = function()
+            self:_whenConnected(function()
+                self:_runAction({ toggle = true, entity_id = tile.entity_id })
+            end)
+        end
+    end
+    -- A sensor card's graph, or a tile card's trend graph: for a number only. Such a
+    -- tile looks like Home Assistant's sensor card: the name, the value large with
+    -- its unit small, the icon on the right and the graph below.
+    item.graph = tile.graph and entity
+        and self:_graph({ { entity_id = tile.entity_id } }, { hours = tile.graph.hours }, entity_states) or nil
+    if item.graph then
+        item.graph.points, item.graph.limits = tile.graph.points, tile.graph.limits
+    end
+    if item.graph then
+        item.large_value = true
+        if not tile.hide_state then
+            local value, unit = select(2, self.main.states:text(entity, tile.unit))
+            item.bottom_text, item.unit = value or item.bottom_text, unit
+        end
+    end
+    return item
+end
 
-    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
-        -- An entity Home Assistant doesn't have (any more) shows as unavailable.
-        local entity = entity_states[tile.entity_id]
-            or { entity_id = tile.entity_id, state = HAUtil.State.UNAVAILABLE, attributes = {} }
-        local name = tile.name or HAUtil.entityName(entity)
-        table.insert(tiles, {
-            icon = self:_tileIcon(entity, tile.icon),
-            top_text = name,
-            bottom_text = HAUtil.formatState(entity),
-            callback = function()
-                if tile.action then
-                    self:_tapTile(tile, name)
+--- A light's brightness bar: filled up to its brightness; tapping one of its
+--- steps sets that brightness. Gray when the light can't be dimmed. nil for
+--- something that isn't a light.
+---@private
+---@param entity table
+---@return table|nil "{ count, position, enabled, callback }"
+function HADashboardDialog:_brightnessBar(entity)
+    local level, dimmable = HALovelace.brightnessLevel(entity)
+    if not level then
+        return nil
+    end
+    return {
+        count = HALovelace.BRIGHTNESS_LEVELS,
+        position = level,
+        enabled = dimmable and entity.state ~= HAUtil.State.UNAVAILABLE,
+        callback = function(i)
+            local domain, service, data = HALovelace.brightnessCall(entity.entity_id, i, level)
+            self:_whenConnected(function()
+                self:_runAction({ domain = domain, service = service, data = data })
+            end)
+        end,
+    }
+end
+
+--- Whether a switch for an entity is on: as Home Assistant's, on unless off
+--- (or closed), unavailable or unknown.
+local function switchOn(entity)
+    local state = entity.state
+    return state ~= "off" and state ~= "closed" and state ~= HAUtil.State.UNAVAILABLE and state ~= HAUtil.State.UNKNOWN
+end
+
+--- What the more-info window shows of an entity now (see MoreInfo).
+---@private
+---@param entity_id string
+---@param name string|nil "The name its tile shows"
+---@return table
+function HADashboardDialog:_moreInfoSpec(entity_id, name)
+    local entity_states = self.shown_states or {}
+    local entity = entity_states[entity_id]
+        or { entity_id = entity_id, state = HAUtil.State.UNAVAILABLE, attributes = {} }
+    local states = self.main.states
+    name = name or HAUtil.entityName(entity)
+    self.missing_icons = self.missing_icons or {}
+    local spec = {
+        title = name,
+        state = states:text(entity),
+        attributes = states:attributeLines(entity),
+    }
+    local changed = HAUtil.parseTime(entity.last_changed)
+    if changed then
+        spec.changed = _("Last changed") .. ": " .. HAUtil.formatTime(changed)
+    end
+    local domain = HAUtil.domainOf(entity_id)
+    local light_modes = domain == "light" and self:_lightModes(entity) or {}
+    if domain == "climate" then
+        spec.thermostat = self:_thermostat(entity)
+    elseif domain == "media_player" then
+        spec.media = self:_media(entity, name)
+    else
+        if #light_modes > 0 then
+            spec.light = self:_lightControls(entity, light_modes)
+            spec.state = spec.light.header or spec.state
+        elseif HALovelace.hasSwitch(domain) then
+            -- A tall switch, as Home Assistant's dialog has: the top half turns it on, the bottom half off.
+            local function turn(service)
+                return function()
+                    self:_whenConnected(function()
+                        -- A group's own services are homeassistant's, as Home Assistant's toggle does.
+                        self:_runAction({ domain = domain == "group" and "homeassistant" or domain, service = service,
+                            data = { entity_id = entity_id } })
+                    end)
                 end
+            end
+            spec.toggle = {
+                on = switchOn(entity),
+                enabled = entity.state ~= HAUtil.State.UNAVAILABLE,
+                on_callback = turn("turn_on"),
+                off_callback = turn("turn_off"),
+            }
+        end
+        spec.buttons = {}
+        if domain == "light" and #light_modes == 0 then
+            -- A light without a slider still has its effects.
+            table.insert(spec.buttons, self:_effectButton(entity))
+        end
+        for _i, button in ipairs(HALovelace.moreInfoButtons(entity)) do
+            local icon, missing = self.main.icons:resolve({ button.icon })
+            for _j, missing_name in ipairs(missing) do
+                self.missing_icons[missing_name] = true
+            end
+            local action = { domain = button.domain, service = button.service, data = { entity_id = entity_id } }
+            table.insert(spec.buttons, {
+                icon = icon,
+                enabled = not button.disabled,
+                callback = function()
+                    self:_whenConnected(function() self:_runAction(action) end)
+                end,
+            })
+        end
+    end
+    if isNumeric(entity) then
+        -- The last day, as Home Assistant's dialog shows a sensor's history.
+        local source = { hours = 24 }
+        self.main.history:prepare({ { entity_id = entity_id, hours = source.hours } })
+        spec.graph = self:_graph({ { entity_id = entity_id, name = name } }, source, entity_states)
+    end
+    return spec
+end
+
+-- The icons of the light dialog's mode buttons, as Home Assistant's.
+local LIGHT_MODE_ICONS = { brightness = "mdi:brightness-6", color_temp = "mdi:thermometer", color = "mdi:palette" }
+
+--- What a light's slider can set on this screen: a hue only on a color screen.
+---@private
+function HADashboardDialog:_lightModes(entity)
+    local modes = {}
+    local color_screen = Screen.isColorEnabled and Screen:isColorEnabled()
+    for _, mode in ipairs(HALovelace.lightModes(entity)) do
+        if mode ~= "color" or color_screen then
+            table.insert(modes, mode)
+        end
+    end
+    return modes
+end
+
+--- A color for a hue, fully saturated.
+local function hueColor(hue)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local h = hue / 60
+    local x = 1 - math.abs(h % 2 - 1)
+    local rgb = ({ { 1, x, 0 }, { x, 1, 0 }, { 0, 1, x }, { 0, x, 1 }, { x, 0, 1 }, { 1, 0, x } })[math.floor(h) % 6 + 1]
+    return Blitbuffer.ColorRGB32(math.floor(rgb[1] * 255), math.floor(rgb[2] * 255), math.floor(rgb[3] * 255), 0xFF)
+end
+
+--- A light's controls in the more-info window, as Home Assistant's: one big
+--- slider for the mode chosen with the buttons under it (brightness, color
+--- temperature or color), and a power button. The header shows the slider's value.
+---@private
+---@param entity table
+---@param modes table "From _lightModes, not empty"
+---@return table "{ mode, slider = { count, position, enabled, callback, step_colors }, buttons, header }"
+function HADashboardDialog:_lightControls(entity, modes)
+    local entity_id = entity.entity_id
+    self.light_modes = self.light_modes or {}
+    local mode = modes[1]
+    for _, m in ipairs(modes) do
+        if m == self.light_modes[entity_id] then mode = m end
+    end
+    local enabled = entity.state ~= HAUtil.State.UNAVAILABLE
+    local function run(domain, service, data)
+        self:_whenConnected(function()
+            self:_runAction({ domain = domain, service = service, data = data })
+        end)
+    end
+    local language = self.main.states:language()
+    local controls = { mode = mode }
+    if mode == "brightness" then
+        local level = HALovelace.brightnessLevel(entity)
+        controls.slider = { count = HALovelace.BRIGHTNESS_LEVELS, position = level, enabled = enabled,
+            callback = function(i) run(HALovelace.brightnessCall(entity_id, i, level)) end }
+        local brightness = entity.state == "on" and tonumber((entity.attributes or {}).brightness)
+        if brightness then
+            controls.header = HAUtil.formatNumber(math.floor(brightness / 255 * 100 + 0.5), nil, language)
+                .. HAUtil.blankBeforeUnit("%", language) .. "%"
+        end
+    elseif mode == "color_temp" then
+        local level, kelvin = HALovelace.colorTempLevel(entity)
+        controls.slider = { count = HALovelace.COLOR_TEMP_LEVELS, position = level, enabled = enabled,
+            callback = function(i) run(HALovelace.colorTempCall(entity, i)) end }
+        if kelvin then
+            controls.header = HAUtil.formatNumber(math.floor(kelvin + 0.5), nil, language) .. " K"
+        end
+    else
+        local colors = {}
+        for i = 1, HALovelace.HUE_LEVELS do
+            colors[i] = hueColor(HALovelace.hueOf(i))
+        end
+        controls.slider = { count = HALovelace.HUE_LEVELS, position = HALovelace.hueLevel(entity), enabled = enabled,
+            step_colors = colors, callback = function(i) run(HALovelace.hueCall(entity_id, i)) end }
+    end
+    -- Power, and a button per mode when there's a choice; the chosen one shaded.
+    local function icon(name)
+        local path, missing = self.main.icons:resolve({ name })
+        for _, missing_name in ipairs(missing) do
+            self.missing_icons[missing_name] = true
+        end
+        return path
+    end
+    controls.buttons = { {
+        icon = icon("mdi:power"),
+        enabled = enabled,
+        callback = function()
+            self:_whenConnected(function() self:_runAction({ toggle = true, entity_id = entity_id }) end)
+        end,
+    } }
+    table.insert(controls.buttons, self:_effectButton(entity))
+    if #modes > 1 then
+        for _, m in ipairs(modes) do
+            table.insert(controls.buttons, {
+                icon = icon(LIGHT_MODE_ICONS[m]),
+                enabled = true,
+                selected = m == mode,
+                callback = function()
+                    self.light_modes[entity_id] = m
+                    self:_refreshMoreInfo()
+                end,
+            })
+        end
+    end
+    return controls
+end
+
+--- A light's effect button (a color loop, ...), as Home Assistant's dialog
+--- has: it opens the list of its effects, and is filled while one is on. nil
+--- for a light without effects.
+---@private
+---@param entity table
+---@return table|nil "A button for TileGrid:featureBar"
+function HADashboardDialog:_effectButton(entity)
+    local effects, current = HALovelace.lightEffects(entity)
+    if #effects == 0 then
+        return nil
+    end
+    local icon, missing = self.main.icons:resolve({ "mdi:creation" })
+    for _, missing_name in ipairs(missing) do
+        self.missing_icons[missing_name] = true
+    end
+    return {
+        icon = icon,
+        enabled = entity.state ~= HAUtil.State.UNAVAILABLE,
+        selected = current ~= nil and current ~= "off" and current ~= "None" or nil,
+        callback = function() self:_chooseEffect(entity, effects, current) end,
+    }
+end
+
+--- Choose a light's effect from its list, the current one checked; the light
+--- gets it as soon as there's a network.
+---@private
+---@param entity table
+---@param effects table "Effect names"
+---@param current string|nil
+function HADashboardDialog:_chooseEffect(entity, effects, current)
+    local states = self.main.states
+    local dialog
+    local buttons = {}
+    for _i, effect in ipairs(effects) do
+        -- Its name as Home Assistant shows it (translated when it has a translation).
+        local shown = { entity_id = entity.entity_id, attributes = { effect = effect,
+            device_class = (entity.attributes or {}).device_class } }
+        local name = states:attributeText(shown, "effect")
+        table.insert(buttons, { {
+            text = effect == current and ("✓ " .. name) or name,
+            callback = function()
+                UIManager:close(dialog)
+                self:_whenConnected(function()
+                    local domain, service, data = HALovelace.effectCall(entity.entity_id, effect)
+                    self:_runAction({ domain = domain, service = service, data = data })
+                end)
             end,
-            hold_callback = function()
-                self:_showDetails(entity, name)
+        } })
+    end
+    dialog = ButtonDialog:new {
+        title = states:attributeName(entity, "effect"),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
+end
+
+--- Show the more-info window again with what's known now, e.g. after choosing a mode.
+---@private
+function HADashboardDialog:_refreshMoreInfo()
+    if self.more_info then
+        self.more_info.widget:update(self:_moreInfoSpec(self.more_info.entity_id, self.more_info.name))
+    end
+end
+
+--- Open the more-info window for an entity; it follows the entity's state
+--- until it's closed.
+---@private
+---@param entity_id string
+---@param name string|nil
+function HADashboardDialog:_showMoreInfo(entity_id, name)
+    if self.more_info then
+        UIManager:close(self.more_info.widget)
+    end
+    local info = { entity_id = entity_id, name = name }
+    info.widget = MoreInfo:new {
+        spec = self:_moreInfoSpec(entity_id, name),
+        on_close = function()
+            if self.more_info == info then
+                self.more_info = nil
+            end
+        end,
+    }
+    self.more_info = info
+    -- Without a refresh type it's only drawn in memory: the e-ink would show it
+    -- piece by piece, as other parts of the screen are refreshed. Flashing, like
+    -- KOReader's full-screen windows, so nothing of the dashboard stays behind.
+    UIManager:show(info.widget, "flashui")
+    -- Its buttons' icons may not be downloaded yet (e.g. a cover's arrows).
+    self:_scheduleIconFetch()
+end
+
+--- What a media control card shows: the player's name, the title (else the
+--- state, e.g. "Off"), the artist, the artwork if downloaded, how far it is,
+--- and its buttons, each running its command as soon as there's a network.
+---@private
+---@param entity table "Entity state object from the Home Assistant API"
+---@param name string
+---@return table "{ name, title, description, artwork, progress, controls = { { icon, enabled, callback } } }"
+function HADashboardDialog:_media(entity, name)
+    local title, description = HALovelace.mediaText(entity)
+    local now = os.time()
+    local source = HAImages.source({ entity = entity.entity_id }, { [entity.entity_id] = entity }, now)
+    local image = source and self.main.images:image(source.key)
+    local playing = entity.state == "playing" or entity.state == "paused"
+    local controls = {}
+    for _, button in ipairs(HALovelace.mediaControls(entity)) do
+        local icon, missing = self.main.icons:resolve({ button.icon })
+        for _, missing_name in ipairs(missing) do
+            self.missing_icons[missing_name] = true
+        end
+        local action = { domain = button.domain, service = button.service, data = { entity_id = entity.entity_id } }
+        table.insert(controls, {
+            icon = icon,
+            enabled = true,
+            callback = function()
+                self:_whenConnected(function() self:_runAction(action) end)
             end,
         })
     end
+    return {
+        name = name,
+        title = playing and title or self.main.states:text(entity),
+        description = playing and description or nil,
+        artwork = playing and image and { file = image.file, stamp = image.at } or nil,
+        progress = playing and HALovelace.mediaProgress(entity, now) or nil,
+        controls = controls,
+    }
+end
 
-    return tiles
+--- What a thermostat's dial or target temperature bar shows of a climate
+--- entity (with targets set on the reader that aren't sent yet), and what a tap
+--- on its buttons does.
+---@private
+---@param entity table "Entity state object from the Home Assistant API"
+---@return table "{ targets, unit, format, enabled, on_change }"
+function HADashboardDialog:_climate(entity)
+    local states = self.main.states
+    local unit = states:temperatureUnit()
+    self.pending_climate = self.pending_climate or {}
+    local targets = HAClimate.targets(entity, unit, self.pending_climate[entity.entity_id])
+    local decimals = HAClimate.decimals(targets.step)
+    return {
+        targets = targets,
+        unit = unit,
+        format = function(value, with_unit)
+            return states:temperatureText(value, decimals, with_unit)
+        end,
+        enabled = entity.state ~= HAUtil.State.UNAVAILABLE,
+        on_change = function(values)
+            self:_setTemperature(entity.entity_id, values)
+        end,
+    }
+end
+
+--- A thermostat card's dial: as _climate, with what it's doing, the current
+--- temperature, and which end of a range the buttons change.
+---@private
+---@param entity table
+---@return table
+function HADashboardDialog:_thermostat(entity)
+    local dial = self:_climate(entity)
+    local states = self.main.states
+    local attributes = type(entity.attributes) == "table" and entity.attributes or {}
+    -- What it's doing (heating, idle, ...) when it says, else its mode, as Home Assistant.
+    dial.label = attributes.hvac_action ~= nil and entity.state ~= "off"
+        and states:attributeText(entity, "hvac_action") or states:text(entity)
+    dial.mode = entity.state
+    if dial.targets.current then
+        dial.current_text = states:temperatureText(dial.targets.current, 1, true)
+        local icon, missing = self.main.icons:resolve({ "mdi:thermometer" })
+        for _, name in ipairs(missing) do
+            self.missing_icons[name] = true
+        end
+        dial.current_icon = icon
+    end
+    self.climate_selected = self.climate_selected or {}
+    dial.selected = self.climate_selected[entity.entity_id] or "low"
+    dial.on_select = function(which)
+        self.climate_selected[entity.entity_id] = which
+    end
+    return dial
+end
+
+--- Set a climate entity's target temperature a moment after the last tap on
+--- its buttons (HAClimate.DELAY_SECONDS), so a few taps make one service call;
+--- until then its tiles show the new target.
+---@private
+---@param entity_id string
+---@param values table "{ temperature } or { low, high }"
+function HADashboardDialog:_setTemperature(entity_id, values)
+    self.pending_climate[entity_id] = values
+    self.climate_tasks = self.climate_tasks or {}
+    cancelTask(self.climate_tasks[entity_id])
+    local task
+    task = function()
+        self.climate_tasks[entity_id] = nil
+        local domain, service, data = HAClimate.serviceCall(entity_id, values)
+        local function send()
+            if self.pending_climate[entity_id] == values then
+                self.pending_climate[entity_id] = nil
+            end
+            if self.closed then
+                -- Closed right after tapping: still set it, without showing anything.
+                self.main.client:callService(domain, service, data)
+            else
+                self:_runAction({ domain = domain, service = service, data = data })
+            end
+        end
+        if self.closed then
+            send()
+        else
+            self:_whenConnected(send)
+        end
+    end
+    self.climate_tasks[entity_id] = task
+    UIManager:scheduleIn(HAClimate.DELAY_SECONDS, task)
+end
+
+--- The menu item for a picture card: the picture downloaded for it (none yet:
+--- an empty box), with the name and state over it unless hidden.
+---@private
+---@param tile table "A tile of the definition, with `picture`"
+---@param entity table|nil "Its entity's state, if it has an entity"
+---@param entity_states table "Entity states indexed by entity ID"
+---@return table "A tile for TileGridMenu"
+function HADashboardDialog:_pictureTile(tile, entity, entity_states)
+    local name = tile.name or (entity and HAUtil.entityName(entity)) or ""
+    local source = HAImages.source(tile.picture, entity_states, os.time())
+    local image = source and self.main.images:image(source.key)
+    -- As tall as the card says, else as the picture itself, else 16:9.
+    local ratio = tile.picture.aspect or (image and image.w and image.h and image.w > 0 and image.h / image.w)
+        or 9 / 16
+    -- A picture glance card's entities: icons on the picture, a tap runs the
+    -- entity's action, a long-press shows its details.
+    local icons = {}
+    for _, glance in ipairs(tile.glance or {}) do
+        local glance_entity = entity_states[glance.entity_id]
+            or { entity_id = glance.entity_id, state = HAUtil.State.UNAVAILABLE, attributes = {} }
+        local glance_name = glance.name or HAUtil.entityName(glance_entity)
+        table.insert(icons, {
+            icon = self:_tileIcon(glance_entity, glance),
+            on = not OFF_STATES[glance_entity.state],
+            toggle = glance.toggle,
+            state = glance.show_state and self.main.states:text(glance_entity) or nil,
+            callback = glance.action and function()
+                self:_tapTile(glance.action, glance_name)
+            end or nil,
+            hold_callback = function()
+                self:_showDetails(glance_entity, glance_name)
+            end,
+        })
+    end
+    return {
+        span = tile.span,
+        top_text = name,
+        show_name = not tile.hide_name,
+        bottom_text = entity and not tile.hide_state and self.main.states:text(entity) or nil,
+        picture = { file = image and image.file, stamp = image and image.at, ratio = ratio, icons = icons },
+        callback = function()
+            if tile.action then
+                self:_tapTile(tile.action, name)
+            end
+        end,
+        hold_callback = entity and function()
+            self:_showDetails(entity, name)
+        end or nil,
+    }
+end
+
+--- The buttons of a tile card's features (a vacuum's commands), for its entity's
+--- current state. A tapped button runs its command as soon as there's a network.
+---@private
+---@param tile table "A tile of the definition"
+---@param entity table "Entity state object from the Home Assistant API"
+---@return table|nil "{ { icon, enabled, callback } }, or nil without features"
+function HADashboardDialog:_featureButtons(tile, entity)
+    if not tile.features then
+        return nil
+    end
+    local buttons = {}
+    for _, feature in ipairs(tile.features) do
+        for _, button in ipairs(HALovelace.featureButtons(feature, entity)) do
+            local icon, missing = self.main.icons:resolve({ button.icon })
+            for _, name in ipairs(missing) do
+                self.missing_icons[name] = true
+            end
+            local action = { domain = button.domain, service = button.service, data = { entity_id = entity.entity_id } }
+            table.insert(buttons, {
+                icon = icon,
+                enabled = not button.disabled,
+                callback = function()
+                    self:_whenConnected(function() self:_runAction(action) end)
+                end,
+            })
+        end
+    end
+    return #buttons > 0 and buttons or nil
+end
+
+--- The tiles for the menu, in the dashboard's order, with its title rows and
+--- section starts (see TileLayout).
+---@private
+---@param entity_states table "Entity states indexed by entity ID"
+---@return table "Items for TileGridMenu"
+function HADashboardDialog:_buildTiles(entity_states)
+    local items = {}
+    self.missing_icons = {}
+    -- Cards and sections show only while their visibility conditions hold.
+    local env = { states = entity_states, user_id = self.main.user_id, screen_width = self:_screenWidth() }
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        local visible = HALovelace.isVisible(tile, env)
+        if visible and (tile.heading or tile.section or tile.row_break) then
+            table.insert(items, { heading = tile.heading, section = tile.section, row_break = tile.row_break })
+        elseif visible and tile.history then
+            -- A history graph card: only when one of its entities is a number.
+            local graph = self:_graph(tile.history.entities, tile.history, entity_states)
+            if graph then
+                graph.legend = tile.history.legend ~= false and #graph.series > 1
+                table.insert(items, { span = tile.span, top_text = tile.name, graph_card = graph })
+            end
+        elseif visible then
+            table.insert(items, self:_menuTile(tile, entity_states))
+        end
+    end
+    return items
 end
 
 return HADashboardDialog

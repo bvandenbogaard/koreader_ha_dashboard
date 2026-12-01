@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
+#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant 仪表盘"
 
@@ -16,81 +16,85 @@ msgstr "Home Assistant 仪表盘"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "一款 KOReader 插件，可让你控制连接到 Home Assistant 的设备。"
 
-#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "无效的响应"
 
-#: ha_client.lua:111
+#: ha_client.lua:112
 msgid "Token not accepted, check your token"
 msgstr "令牌未被接受，请检查你的令牌"
 
-#: ha_client.lua:114
+#: ha_client.lua:115
 msgid "Unexpected API response, check your URL"
 msgstr "意外的 API 响应，请检查你的 URL"
 
-#: ha_client.lua:117
+#: ha_client.lua:118
 msgid "API not found, check your URL"
 msgstr "未找到 API，请检查你的 URL"
 
-#: ha_client.lua:124
+#: ha_client.lua:125
 msgid "Request failed with status %1"
 msgstr "请求失败，状态码 %1"
 
-#: ha_client.lua:138
+#: ha_client.lua:139
 msgid "Host response was not OK, check your URL"
 msgstr "主机响应异常，请检查你的 URL"
 
-#: ha_client.lua:315
+#: ha_client.lua:478
 msgid "Couldn't create a token: %1"
 msgstr "无法创建令牌：%1"
 
-#: ha_dashboard_dialog.lua:290
+#: ha_dashboard_dialog.lua:292
 msgid "Loading…"
 msgstr "正在加载…"
 
-#: ha_dashboard_dialog.lua:316
+#: ha_dashboard_dialog.lua:318
 msgid "Couldn't load the dashboard: %1"
 msgstr "无法加载仪表盘：%1"
 
-#: ha_dashboard_dialog.lua:319
+#: ha_dashboard_dialog.lua:321
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "此仪表盘由 Home Assistant 自动生成，因此没有可显示的卡片。请在 Home Assistant 中接管控制，或通过菜单图标选择其他仪表盘。"
 
-#: ha_dashboard_dialog.lua:323
+#: ha_dashboard_dialog.lua:325
 msgid "This dashboard has no views yet."
 msgstr "此仪表盘还没有视图。"
 
-#: ha_dashboard_dialog.lua:361
+#: ha_dashboard_dialog.lua:398
 msgid "Cards on this view the reader can't show: %1"
 msgstr "此视图中阅读器无法显示的卡片：%1"
 
-#: ha_dashboard_dialog.lua:380
+#: ha_dashboard_dialog.lua:417
 msgid "HA Dashboard offline: %1"
 msgstr "HA 仪表盘离线：%1"
 
-#: ha_dashboard_dialog.lua:521
+#: ha_dashboard_dialog.lua:709
 msgid "Run the action of %1?"
 msgstr "执行 %1 的操作？"
 
-#: ha_dashboard_dialog.lua:538
+#: ha_dashboard_dialog.lua:731
 msgid "Couldn't run %1: %2"
 msgstr "无法运行 %1：%2"
 
-#: ha_dashboard_dialog.lua:581
+#: ha_dashboard_dialog.lua:776
 msgid "Other dashboard…"
 msgstr "其他仪表盘…"
 
-#: ha_dashboard_dialog.lua:599
+#: ha_dashboard_dialog.lua:794
 msgid "Couldn't load the dashboards: %1"
 msgstr "无法加载仪表盘列表：%1"
 
-#: ha_dashboard_dialog.lua:607
+#: ha_dashboard_dialog.lua:802
 msgid "Overview"
 msgstr "概览"
 
-#: ha_dashboard_dialog.lua:618
+#: ha_dashboard_dialog.lua:813
 msgid "Dashboard"
 msgstr "仪表盘"
+
+#: ha_dashboard_dialog.lua:955
+msgid "Last changed"
+msgstr "上次更改"
 
 #: ha_login_dialog.lua:20
 msgid "1 month"
@@ -148,7 +152,7 @@ msgstr "验证码错误，请重试"
 msgid "Two-factor authentication code"
 msgstr "双重验证码"
 
-#: ha_settings_dialog.lua:39 main.lua:65
+#: ha_settings_dialog.lua:39 main.lua:72
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant 仪表盘设置"
 
@@ -184,15 +188,11 @@ msgstr ""
 "测试失败：%1\n"
 "仍要使用这些设置吗？"
 
-#: ha_util.lua:99
-msgid "State"
-msgstr "状态"
+#: ha_util.lua:178
+msgid "Unavailable"
+msgstr "不可用"
 
-#: ha_util.lua:104
-msgid "Last changed"
-msgstr "上次更改"
-
-#: main.lua:201
+#: main.lua:209
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,10 +200,14 @@ msgstr ""
 "欢迎使用 Home Assistant 仪表盘！\n"
 "请在设置中填写 Home Assistant 的 URL 和令牌。"
 
-#: main.lua:203
+#: main.lua:211
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
 msgstr ""
 "欢迎使用 Home Assistant 仪表盘！\n"
 "请在设置中确认 Home Assistant 的 URL 和令牌。"
+
+#: moreinfo.lua:169
+msgid "Attributes"
+msgstr "属性"

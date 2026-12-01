@@ -13,6 +13,7 @@ local json = require("json")
 local logger = require("logger")
 local socketutil = require("socketutil")
 local HALovelace = require("ha_lovelace")
+local HAUtil = require("ha_util")
 local HAWebSocket = require("ha_websocket")
 local _ = require("ha_gettext")
 local T = require("ffi/util").template
@@ -46,7 +47,7 @@ end
 --- Perform an HTTP request to the Home Assistant API.
 ---@private
 ---@param method string "HTTP method (GET, POST, etc.)"
----@param path string "API endpoint path"
+---@param path string "API endpoint path, or a whole URL"
 ---@param use_token boolean|nil "Whether to send the token"
 ---@param body string|nil "Request body, if applicable"
 ---@param content_type string|nil "The body's type (default: JSON)"
@@ -54,7 +55,7 @@ end
 ---@return number|string "HTTP status code, or the connection error (e.g. \"timeout\")"
 ---@return string "HTTP response body"
 function HAClient:_request(method, path, use_token, body, content_type, timeout)
-    local url = string.format("%s%s", self.base_url, path)
+    local url = path:match("^https?://") and path or string.format("%s%s", self.base_url, path)
     local response = {}
     local headers = {}
 
@@ -176,6 +177,168 @@ function HAClient:getDashboards()
         return nil, err or "no panels in the answer"
     end
     return HALovelace.dashboards(panels)
+end
+
+--- The numeric states of some entities over a period, from Home Assistant's
+--- history (REST /api/history/period): only the states, as numbers, with when
+--- they began. States that aren't numbers (unavailable, ...) are left out.
+---@param entity_ids string[]
+---@param start_time number "Seconds since 1970 (UTC)"
+---@param end_time number "Seconds since 1970 (UTC)"
+---@return table|nil "{ [entity_id] = { { t = seconds, v = number }, ... } }"
+---@return string|nil "Error message if the request fails"
+function HAClient:getHistory(entity_ids, start_time, end_time)
+    local function iso(seconds)
+        return socket_url.escape(os.date("!%Y-%m-%dT%H:%M:%S", seconds) .. "+00:00")
+    end
+    local path = string.format("/api/history/period/%s?filter_entity_id=%s&end_time=%s&minimal_response&no_attributes",
+        iso(start_time), table.concat(entity_ids, ","), iso(end_time))
+    logger.dbg("HAClient: Getting history for", table.concat(entity_ids, ","))
+    local status, body = self:_request("GET", path, true)
+    return self:_handleResponse(status, body, function(data)
+        local history = {}
+        for _, states in ipairs(data) do
+            -- With minimal_response, only the first state has its entity_id.
+            local entity_id = type(states) == "table" and type(states[1]) == "table" and states[1].entity_id
+            if entity_id then
+                local points = {}
+                for _, item in ipairs(states) do
+                    local t = HAUtil.parseTime(item.last_changed or item.last_updated)
+                    local v = tonumber(item.state)
+                    if t and v then
+                        table.insert(points, { t = t, v = v })
+                    end
+                end
+                history[entity_id] = points
+            end
+        end
+        return history
+    end)
+end
+
+--- An image, e.g. a picture card's (/local/...) or a camera's snapshot
+--- (an entity's entity_picture). Only a path on Home Assistant gets the token;
+--- other addresses are asked without. The address isn't logged: an entity's
+--- picture has an access token in it.
+---@param path string "A path on Home Assistant, or a whole URL"
+---@return string|nil "The image's bytes"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getImage(path)
+    local absolute = path:match("^https?://") ~= nil
+    local own = not absolute or path:sub(1, #self.base_url + 1) == self.base_url .. "/"
+    local status, body = self:_request("GET", path, own)
+    if status == 200 and body ~= "" then
+        return body
+    end
+    return nil, type(status) == "number" and ("status " .. status) or tostring(status)
+end
+
+--- Long-term statistics of some entities over a period, e.g. hourly means
+--- (WebSocket recorder/statistics_during_period), as used by statistics graphs.
+---@param entity_ids string[]
+---@param start_time number "Seconds since 1970 (UTC)"
+---@param end_time number "Seconds since 1970 (UTC)"
+---@param period string "5minute, hour, day, week or month"
+---@param stat_type string "mean, min, max, state, sum or change"
+---@return table|nil "{ [entity_id] = { { t = start of the period, seconds, v = number }, ... } }"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getStatistics(entity_ids, start_time, end_time, period, stat_type)
+    local function iso(seconds)
+        return os.date("!%Y-%m-%dT%H:%M:%S", seconds) .. "+00:00"
+    end
+    local result, err = HAWebSocket.command(self.base_url, self.token, {
+        type = "recorder/statistics_during_period",
+        start_time = iso(start_time),
+        end_time = iso(end_time),
+        statistic_ids = entity_ids,
+        period = period,
+        types = { stat_type },
+    })
+    if type(result) ~= "table" then
+        return nil, err or "no statistics in the answer"
+    end
+    local statistics = {}
+    for entity_id, rows in pairs(result) do
+        local points = {}
+        for _, row in ipairs(type(rows) == "table" and rows or {}) do
+            -- start is in milliseconds.
+            local t, v = tonumber(row.start), tonumber(row[stat_type])
+            if t and v then
+                table.insert(points, { t = t / 1000, v = v })
+            end
+        end
+        statistics[entity_id] = points
+    end
+    return statistics
+end
+
+--- Home Assistant's translations of entity states (and their attributes and units)
+--- for some integrations: the "entity_component" texts per domain and device
+--- class, and the "entity" texts of integrations' own entities (WebSocket API).
+---@param language string "Home Assistant's language code, e.g. "nl""
+---@param integrations string[] "Domains and integrations, e.g. { "light", "hue" }"
+---@return table|nil "{ ["component.binary_sensor.entity_component.door.state.on"] = "Open", ... }"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getTranslations(language, integrations)
+    logger.dbg("HAClient: Getting translations for", language, table.concat(integrations, ", "))
+    local resources = {}
+    for _, category in ipairs({ "entity_component", "entity" }) do
+        local result, err = HAWebSocket.command(self.base_url, self.token, {
+            type = "frontend/get_translations",
+            language = language,
+            category = category,
+            integration = integrations,
+        })
+        if type(result) ~= "table" or type(result.resources) ~= "table" then
+            return nil, err or "no translations in the answer"
+        end
+        for key, text in pairs(result.resources) do
+            if type(text) == "string" then
+                resources[key] = text
+            end
+        end
+    end
+    return resources
+end
+
+--- Home Assistant's unit for temperatures, °C or °F (REST /api/config), which
+--- climate entities' temperatures are in.
+---@return string|nil
+---@return string|nil "What went wrong, for the log"
+function HAClient:getTemperatureUnit()
+    local status, body = self:_request("GET", "/api/config", true)
+    local config, err = self:_handleResponse(status, body)
+    local unit_system = config and type(config.unit_system) == "table" and config.unit_system or {}
+    if type(unit_system.temperature) ~= "string" then
+        return nil, err or "no unit in the answer"
+    end
+    return unit_system.temperature
+end
+
+--- How Home Assistant shows entities, from its entity registry (WebSocket API
+--- config/entity_registry/list_for_display): per entity { ei = entity ID,
+--- pl = integration, tk = translation key, dp = a sensor's display precision, ... }.
+---@return table|nil "List of entries"
+---@return string|nil "What went wrong, for the log"
+function HAClient:getEntityDisplay()
+    logger.dbg("HAClient: Getting the entity registry for display")
+    local result, err = HAWebSocket.command(self.base_url, self.token,
+        { type = "config/entity_registry/list_for_display" })
+    if type(result) ~= "table" or type(result.entities) ~= "table" then
+        return nil, err or "no entities in the answer"
+    end
+    return result.entities
+end
+
+--- The ID of the Home Assistant user the token belongs to (WebSocket API auth/current_user).
+---@return string|nil
+---@return string|nil "What went wrong, for the log"
+function HAClient:getCurrentUserId()
+    local result, err = HAWebSocket.command(self.base_url, self.token, { type = "auth/current_user" })
+    if type(result) ~= "table" or type(result.id) ~= "string" then
+        return nil, err or "no user in the answer"
+    end
+    return result.id
 end
 
 --- A dashboard's configuration: its views and cards (WebSocket API lovelace/config).

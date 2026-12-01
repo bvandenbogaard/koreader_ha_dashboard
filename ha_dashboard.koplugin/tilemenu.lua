@@ -2,8 +2,11 @@
 Full-screen menu that shows tiles in a paged grid, styled after KOReader's Menu:
 a title bar on top, the tile grid below it and page controls at the bottom.
 
-Tiles are tables with `icon`, `top_text`, `bottom_text`, `callback` and
-`hold_callback`. Set `tiles` (or call setTiles) and `updateItems()` to redraw.
+Tiles are tables with `icon`, `top_text`, `bottom_text`, `callback`,
+`hold_callback`, and optionally `span` (width in columns of 12) and `vertical`;
+between them can be title rows { heading = text } and section starts
+{ section = true } (see TileLayout). Pages are cut to fit the screen's height.
+Set `tiles` (or call setTiles) and `updateItems()` to redraw.
 ]]
 
 local BD = require("ui/bidi")
@@ -31,8 +34,6 @@ local T = require("ffi/util").template
 local TileGridMenu = InputContainer:extend {
     title = "",
     tiles = nil,               -- list of tiles, see the header comment
-    cols = 2,
-    perpage = nil,             -- tiles per page; default: as many rows as fit on screen
     page = 1,
     width = nil,               -- defaults to the screen size
     height = nil,
@@ -41,8 +42,7 @@ local TileGridMenu = InputContainer:extend {
     show_parent = nil,
 }
 
---- Build the title bar, the grid and the page controls, work out how many tiles
---- fit on a page, and show the first page.
+--- Build the title bar, the grid and the page controls, and show the first page.
 function TileGridMenu:init()
     self.tiles = self.tiles or {}
     self.show_parent = self.show_parent or self
@@ -96,15 +96,11 @@ function TileGridMenu:init()
 
     self.tile_grid = TileGrid:new {
         width = self.dimen.w,
-        cols = self.cols,
         show_parent = self.show_parent,
     }
-
-    if not self.perpage then
-        -- Fill the space between the title bar and the page controls.
-        local grid_height = self.dimen.h - self.title_bar:getHeight() - self.page_info:getSize().h
-        self.perpage = self.cols * self.tile_grid:getRowsThatFit(grid_height)
-    end
+    -- Pages fill the space between the title bar and the page controls.
+    self.grid_height = self.dimen.h - self.title_bar:getHeight() - self.page_info:getSize().h
+    self.pages = nil -- cut by updateItems
 
     self.content_group = VerticalGroup:new {
         align = "left",
@@ -143,13 +139,14 @@ end
 --- Number of pages; an empty menu still has one (empty) page.
 ---@return number
 function TileGridMenu:getPageCount()
-    return math.max(1, math.ceil(#self.tiles / self.perpage))
+    return self.pages and #self.pages or 1
 end
 
 --- Replace the tiles and redraw, staying on the current page where possible.
 ---@param tiles table
 function TileGridMenu:setTiles(tiles)
     self.tiles = tiles or {}
+    self.pages = nil -- cut again
     self:updateItems()
 end
 
@@ -165,15 +162,13 @@ end
 --- Redraw the tiles of the given page (default: the current one).
 ---@param target_page number|nil
 function TileGridMenu:updateItems(target_page)
+    if not self.pages then
+        self.pages = self.tile_grid:paginate(self.tiles, self.grid_height)
+    end
     self.page_num = self:getPageCount()
     self.page = math.min(math.max(target_page or self.page, 1), self.page_num)
 
-    local first = (self.page - 1) * self.perpage + 1
-    local page_tiles = {}
-    for i = first, math.min(first + self.perpage - 1, #self.tiles) do
-        table.insert(page_tiles, self.tiles[i])
-    end
-    self.tile_grid:setTiles(page_tiles)
+    self.tile_grid:setRows(self.pages[self.page])
     -- The grid's height changed; VerticalGroup caches its layout.
     self.content_group:resetLayout()
 
@@ -181,8 +176,18 @@ function TileGridMenu:updateItems(target_page)
     -- "partial", like a page turn in the reader: KOReader turns every Nth one into
     -- a flashing refresh ("Full refresh rate"). With "ui" it never would, and on
     -- e-ink the ghosting of repeated redraws slowly turns the dashboard gray.
+    -- Pictures look best dithered (on devices that can): ask for that while one shows.
+    local dithered = false
+    for _, row in ipairs(self.pages[self.page] or {}) do
+        for _, tile in ipairs(row.tiles or {}) do
+            dithered = dithered or tile.picture ~= nil or (tile.media and tile.media.artwork) ~= nil
+        end
+    end
+    if self.show_parent then
+        self.show_parent.dithered = dithered or nil
+    end
     UIManager:setDirty(self.show_parent, function()
-        return "partial", self.dimen
+        return "partial", self.dimen, dithered
     end)
 end
 

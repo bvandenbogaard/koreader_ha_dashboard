@@ -2,10 +2,11 @@
 -- like KOReader's own buttons, unless the user turned "flash_ui" off.
 
 local STUBBED = {
-    "ffi/blitbuffer", "ui/font", "ui/widget/container/framecontainer", "ui/geometry",
+    "ffi/blitbuffer", "ui/widget/container/centercontainer", "ui/font", "ui/widget/container/framecontainer", "ui/geometry",
     "ui/gesturerange", "ui/widget/horizontalgroup", "ui/widget/horizontalspan", "iconwidget",
     "ui/widget/container/inputcontainer", "ui/widget/container/leftcontainer", "ui/size",
-    "ui/widget/textwidget", "ui/uimanager", "ui/widget/verticalgroup", "icontextbutton",
+    "ui/widget/textwidget", "ui/uimanager", "ui/widget/verticalgroup", "ui/widget/verticalspan", "switchwidget", "icontextbutton",
+    "ui/widget/widget", "drawing",
 }
 
 describe("IconTextButton tap feedback", function()
@@ -22,6 +23,9 @@ describe("IconTextButton tap feedback", function()
             package.loaded[name] = any
         end
         package.loaded["ui/widget/container/inputcontainer"] = {
+            extend = function(_, class) return class end,
+        }
+        package.loaded["ui/widget/widget"] = {
             extend = function(_, class) return class end,
         }
         package.loaded["ui/size"] = setmetatable({}, { __index = function() return {} end })
@@ -76,5 +80,43 @@ describe("IconTextButton tap feedback", function()
         button.callback = nil
         assert.is_true(button:onTapSelectButton())
         assert.same({}, events)
+    end)
+
+    it("leaves a tap elsewhere alone, as the tile it's in hands its taps on", function()
+        local function at(x, y)
+            return { pos = { x = x, y = y, intersectWith = function(pos, d)
+                return pos.x >= d.x and pos.x < d.x + d.w and pos.y >= d.y and pos.y < d.y + d.h
+            end } }
+        end
+        local button = tile()
+        button.hold_callback = function() table.insert(events, "hold") end
+        assert.is_false(button:onTapSelectButton(nil, at(200, 30)))
+        assert.is_false(button:onHoldSelectButton(nil, at(200, 30)))
+        assert.same({}, events)
+        flash_ui = false
+        assert.is_true(button:onTapSelectButton(nil, at(50, 30)))
+        assert.same({ "callback" }, events)
+    end)
+
+    it("hands a tap or hold on an icon on its picture to that icon", function()
+        local icon = {
+            callback = function() table.insert(events, "icon") end,
+            hold_callback = function() table.insert(events, "icon hold") end,
+        }
+        local button = tile()
+        button.hold_callback = function() table.insert(events, "hold") end
+        button.cover = { targetAt = function(_, pos) return pos.x > 80 and icon or nil end }
+        local function at(x)
+            return { pos = { x = x, y = 30, intersectWith = function() return true end } }
+        end
+        flash_ui = false
+        button:onTapSelectButton(nil, at(90))
+        button:onHoldSelectButton(nil, at(90))
+        button:onTapSelectButton(nil, at(20))
+        button:onHoldSelectButton(nil, at(20))
+        assert.same({ "icon", "icon hold", "callback", "hold" }, events)
+        icon.callback = nil -- an icon without an action does nothing, not the picture's action
+        button:onTapSelectButton(nil, at(90))
+        assert.same({ "icon", "icon hold", "callback", "hold" }, events)
     end)
 end)

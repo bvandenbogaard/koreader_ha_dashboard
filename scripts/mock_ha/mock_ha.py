@@ -7,6 +7,7 @@ Serves the parts of Home Assistant the plugin uses, with a fictional home
     GET  /                          the frontend (just a placeholder page)
     GET  /api/                      API status            (token needed)
     GET  /api/states                all entity states     (token needed)
+    GET  /api/config                the unit system, °C   (token needed)
     GET  /api/services              services per domain   (token needed)
     POST /api/services/<d>/<s>      call a service; changes the state as Home
                                     Assistant would       (token needed)
@@ -15,7 +16,12 @@ Serves the parts of Home Assistant the plugin uses, with a fictional home
                                     (data/entity_icons.json), get_panels and
                                     lovelace/config for the dashboards
                                     (data/dashboards.json; "energy-overview" is
-                                    one Home Assistant generates itself), and
+                                    one Home Assistant generates itself),
+                                    frontend/get_translations (English state
+                                    texts, data/translations.json),
+                                    config/entity_registry/list_for_display,
+                                    recorder/statistics_during_period,
+                                    auth/current_user and
                                     auth/long_lived_access_token
     POST /auth/login_flow[/<id>]    logging in with a username and password:
                                     "demo"/"demo", or "mfa"/"mfa" with the
@@ -23,6 +29,12 @@ Serves the parts of Home Assistant the plugin uses, with a fictional home
     POST /auth/token, /auth/revoke  the session a login ends with
     GET  /static/mdi/...            icon metadata, icon paths and icon list,
                                     for a curated set of icons (data/icons.json)
+    GET  /local/<file>              pictures (data/images/, drawn by
+                                    build_images.py), as Home Assistant serves
+                                    its www folder: no token needed
+    GET  /api/camera_proxy/<id>     a camera's snapshot, with the token of its
+                                    entity_picture or the access token
+    GET  /api/media_player_proxy/<id>  the speaker's artwork, by its track
 
 and some controls for testing, which the real Home Assistant doesn't have:
 
@@ -74,6 +86,7 @@ class MockHome:
         self.services = load_json("services.json")
         self.entity_icons = load_json("entity_icons.json")
         self.dashboards = load_json("dashboards.json")
+        self.translations = {k: v for k, v in load_json("translations.json").items() if not k.startswith("_")}
         self.outage = False
         self.reset()
 
@@ -83,7 +96,31 @@ class MockHome:
         for entity in copy.deepcopy(self.start_states):
             entity.update(last_changed=stamp, last_updated=stamp,
                           context={"id": "mock", "parent_id": None, "user_id": None})
+            if "media_position" in entity["attributes"]:
+                entity["attributes"]["media_position_updated_at"] = stamp
             self.states[entity["entity_id"]] = entity
+
+    def translations_for(self, language, category, integrations):
+        """frontend/get_translations: the texts of a category for some integrations;
+        English for languages the mock doesn't have, as Home Assistant falls back to."""
+        texts = self.translations.get(language) or self.translations["en"]
+        if isinstance(integrations, str):
+            integrations = [integrations]
+        wanted = set(integrations or [])
+        # Keys look like component.<integration>.<category>.<...>
+        return {key: text for key, text in texts.items()
+                if key.split(".")[2] == category and (not wanted or key.split(".")[1] in wanted)}
+
+    def display_entries(self):
+        """config/entity_registry/list_for_display: the demo's entities, with the
+        display precision of the temperature sensors."""
+        entries = []
+        for entity_id in self.states:
+            entry = {"ei": entity_id, "pl": "demo"}
+            if entity_id.endswith("_temperature"):
+                entry["dp"] = 1 if entity_id.startswith("sensor.living_room") else 0
+            entries.append(entry)
+        return entries
 
     def panels(self):
         """The frontend panels (WebSocket get_panels): one per dashboard, plus a map."""
@@ -108,6 +145,69 @@ class MockHome:
             return None, "config_not_found", "No config found."
         return config, None, None
 
+    def history(self, entity_ids, start, end):
+        """/api/history/period, minimal response: made-up history for numeric sensors
+        (a daily curve with some wobble, ending at the current state, every 10
+        minutes) and the current state for the rest."""
+        import math
+        end_t = datetime.fromisoformat(end).timestamp() if end else time.time()
+        start_t = datetime.fromisoformat(start).timestamp() if start else end_t - 86400
+        result = []
+        for entity_id in entity_ids:
+            entity = self.states.get(entity_id)
+            if entity is None:
+                continue
+            states = []
+            try:
+                current = float(entity["state"])
+            except ValueError:
+                current = None
+            if current is not None and "unit_of_measurement" in entity["attributes"]:
+                seed = sum(map(ord, entity_id))
+                amplitude = max(abs(current) * 0.15, 2.0)
+                t = start_t
+                while t < end_t:
+                    day = 2 * math.pi * (t % 86400) / 86400
+                    value = current + amplitude * (math.sin(day - seed) - math.sin(2 * math.pi * (end_t % 86400) / 86400 - seed))
+                    value += 0.2 * amplitude * math.sin(t / 1700 + seed)
+                    stamp = datetime.fromtimestamp(t, timezone.utc).isoformat()
+                    states.append({"state": f"{value:.1f}", "last_changed": stamp})
+                    t += 600
+                states.append({"state": entity["state"], "last_changed": entity["last_changed"]})
+            else:
+                states.append({"state": entity["state"], "last_changed": entity["last_changed"]})
+            states[0] = {"entity_id": entity_id, **states[0], "attributes": {}}
+            result.append(states)
+        return result
+
+    def statistics(self, entity_ids, start, end, period, types):
+        """recorder/statistics_during_period: the made-up history averaged per period,
+        with the start and end of each period in milliseconds."""
+        seconds = {"5minute": 300, "hour": 3600, "day": 86400, "week": 604800, "month": 2592000}.get(period, 3600)
+        result = {}
+        for states in self.history(entity_ids, start, end):
+            buckets = {}
+            for state in states:
+                try:
+                    value = float(state["state"])
+                except ValueError:
+                    continue
+                t = datetime.fromisoformat(state["last_changed"]).timestamp()
+                buckets.setdefault(int(t // seconds) * seconds, []).append(value)
+            rows = []
+            for begin in sorted(buckets):
+                values = buckets[begin]
+                row = {"start": begin * 1000, "end": (begin + seconds) * 1000}
+                stats = {"mean": sum(values) / len(values), "min": min(values), "max": max(values),
+                         "state": values[-1]}
+                for stat in types or stats:
+                    if stat in stats:
+                        row[stat] = round(stats[stat], 2)
+                rows.append(row)
+            if rows:
+                result[states[0]["entity_id"]] = rows
+        return result
+
     def services_response(self):
         return [{"domain": domain, "services": {name: {"name": name, "fields": {}} for name in names}}
                 for domain, names in self.services.items()]
@@ -126,15 +226,74 @@ class MockHome:
                 continue
             # homeassistant.* acts on any entity as its own domain would.
             entity_domain = entity_id.split(".", 1)[0]
+            old_state = entity["state"]
             new_state = self._new_state(entity_domain if domain == "homeassistant" else domain,
                                         service, entity["state"])
             stamp = now_iso()
             if new_state is not None and new_state != entity["state"]:
                 entity["state"] = new_state
                 entity["last_changed"] = stamp
+            self._set_brightness(entity, data)
+            self._set_media(entity, service, old_state, stamp)
+            if "current_position" in entity["attributes"]:
+                entity["attributes"]["current_position"] = 0 if entity["state"] == "closed" else 100
+            if domain == "climate" and service == "set_temperature":
+                for key in ("temperature", "target_temp_low", "target_temp_high"):
+                    if key in data and key in entity["attributes"]:
+                        entity["attributes"][key] = float(data[key])
             entity["last_updated"] = stamp
             changed.append(entity)
         return changed
+
+    # The speaker's made-up playlist: title, artist, album; the artwork is data/images/album_<n>.jpg.
+    PLAYLIST = [
+        ("Harbour Lights", "The Quiet Rooms", "Low Tide"),
+        ("Paper Kites", "Maple & Mile", "Small Hours"),
+        ("Evergreen Line", "Northbound", "Long Way Round"),
+    ]
+
+    def _set_media(self, entity, service, old_state, stamp):
+        """A media player's track and position: next and previous go through the playlist."""
+        attributes = entity["attributes"]
+        if "media_title" not in attributes:
+            return
+        titles = [track[0] for track in self.PLAYLIST]
+        index = titles.index(attributes["media_title"]) if attributes["media_title"] in titles else 0
+        if service in ("media_next_track", "media_previous_track"):
+            index = (index + (1 if service == "media_next_track" else -1)) % len(self.PLAYLIST)
+            attributes["media_title"], attributes["media_artist"], attributes["media_album_name"] = self.PLAYLIST[index]
+            attributes["entity_picture"] = (f"/api/media_player_proxy/{entity['entity_id']}"
+                                            f"?token=mockmediatoken&cache={index + 1}")
+            attributes["media_position"] = 0
+        elif old_state == "playing" and attributes.get("media_position_updated_at"):
+            # Where it got to while playing, kept from now on.
+            started = datetime.fromisoformat(attributes["media_position_updated_at"])
+            played = (datetime.fromisoformat(stamp) - started).total_seconds()
+            attributes["media_position"] = min(attributes.get("media_duration", 0),
+                                               round(attributes.get("media_position", 0) + played))
+        attributes["media_position_updated_at"] = stamp
+
+    @staticmethod
+    def _set_brightness(entity, data):
+        """A dimmable light keeps its brightness while on (brightness_pct sets it), and has none while off."""
+        attributes = entity["attributes"]
+        if "supported_color_modes" not in attributes:
+            return
+        if entity["state"] != "on":
+            attributes["brightness"] = None
+        elif "brightness_pct" in data:
+            attributes["brightness"] = round(float(data["brightness_pct"]) * 255 / 100)
+        elif not attributes.get("brightness"):
+            attributes["brightness"] = 255
+        # A color temperature or a color, and the mode that goes with it.
+        if entity["state"] == "on" and "color_temp_kelvin" in data:
+            attributes["color_temp_kelvin"] = int(data["color_temp_kelvin"])
+            attributes["color_mode"] = "color_temp"
+        elif entity["state"] == "on" and "hs_color" in data:
+            attributes["hs_color"] = [float(v) for v in data["hs_color"]]
+            attributes["color_mode"] = "hs"
+        if entity["state"] == "on" and data.get("effect") in attributes.get("effect_list", []):
+            attributes["effect"] = data["effect"]
 
     def _new_state(self, domain, service, state):
         if domain in self.ON_OFF or domain == "script":
@@ -272,10 +431,19 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", content_type + "; charset=utf-8")
+        text = content_type.startswith("text/") or content_type == "application/json"
+        self.send_header("Content-Type", content_type + ("; charset=utf-8" if text else ""))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_image(self, name):
+        """A picture from data/images/, or 404."""
+        file = DATA / "images" / Path(name).name
+        if not file.is_file():
+            return self._send(404, "404: Not Found", "text/plain")
+        types = {".jpg": "image/jpeg", ".png": "image/png"}
+        self._send(200, file.read_bytes(), types.get(file.suffix, "application/octet-stream"))
 
     def _authorized(self):
         header = self.headers.get("Authorization", "")
@@ -351,6 +519,21 @@ class Handler(BaseHTTPRequestHandler):
             if msg.get("type") == "frontend/get_icons" and msg.get("category") == "entity_component":
                 self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
                                "result": {"resources": self.home.entity_icons}})
+            elif msg.get("type") == "frontend/get_translations":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": {"resources": self.home.translations_for(
+                                   msg.get("language"), msg.get("category"), msg.get("integration"))}})
+            elif msg.get("type") == "config/entity_registry/list_for_display":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": {"entity_categories": {}, "entities": self.home.display_entries()}})
+            elif msg.get("type") == "recorder/statistics_during_period":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": self.home.statistics(msg.get("statistic_ids") or [], msg.get("start_time"),
+                                                              msg.get("end_time"), msg.get("period"), msg.get("types"))})
+            elif msg.get("type") == "auth/current_user":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": {"id": "mock-user", "name": "Demo", "is_owner": True, "is_admin": True,
+                                          "credentials": [], "mfa_modules": []}})
             elif msg.get("type") == "get_panels":
                 self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
                                "result": self.home.panels()})
@@ -380,6 +563,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._websocket()
         elif path == "/":
             self._send(200, "<!doctype html><title>Mock Home Assistant</title>", "text/html")
+        elif path.startswith("/local/"):
+            self._send_image(path[len("/local/"):])
+        elif path.startswith("/api/camera_proxy/"):
+            entity = self.home.states.get(path[len("/api/camera_proxy/"):])
+            query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            if not entity or not entity["entity_id"].startswith("camera."):
+                self._send(404, "404: Not Found", "text/plain")
+            elif (query.get("token") or [""])[0] == entity["attributes"].get("access_token") or self._authorized():
+                self._send_image(entity["entity_id"].split(".", 1)[1] + ".jpg")
+        elif path.startswith("/api/media_player_proxy/"):
+            entity = self.home.states.get(path[len("/api/media_player_proxy/"):])
+            query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            if not entity or "entity_picture" not in entity["attributes"]:
+                self._send(404, "404: Not Found", "text/plain")
+            elif (query.get("token") or [""])[0] == "mockmediatoken" or self._authorized():
+                self._send_image(f"album_{(query.get('cache') or ['1'])[0]}.jpg")
         elif path.startswith("/static/mdi/"):
             data = self.icons.file(path[len("/static/mdi/"):])
             self._send(200, data) if data is not None else self._send(404, "404: Not Found", "text/plain")
@@ -388,10 +587,22 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/":
                 self._send(200, {"message": "API running."})
+            elif path == "/api/config":
+                self._send(200, {"unit_system": {"temperature": "°C", "length": "km", "mass": "g",
+                                                 "volume": "L"}, "location_name": "Mock Home"})
             elif path == "/api/states":
                 self._send(200, list(self.home.states.values()))
             elif path == "/api/services":
                 self._send(200, self.home.services_response())
+            elif path.startswith("/api/history/period"):
+                query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "",
+                                              keep_blank_values=True)
+                ids = [i for i in (query.get("filter_entity_id") or [""])[0].split(",") if i]
+                if not ids:
+                    return self._send(400, {"message": "filter_entity_id is missing"})
+                start = urllib.parse.unquote(path[len("/api/history/period/"):]) or None
+                end = (query.get("end_time") or [None])[0]
+                self._send(200, self.home.history(ids, start, end))
             else:
                 self._send(404, "404: Not Found", "text/plain")
         else:

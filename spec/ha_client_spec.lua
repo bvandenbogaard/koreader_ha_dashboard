@@ -52,6 +52,21 @@ describe("HAClient", function()
         client = HAClient:new { base_url = "http://ha.local:8123", token = "secret" }
     end)
 
+    it("returns the numeric history by entity ID, from the minimal response", function()
+        http.respond = function() return 200, [[{ {
+            { entity_id = "sensor.a", state = "20.5", last_changed = "2026-11-30T10:20:31+00:00" },
+            { state = "unavailable", last_changed = "2026-11-30T10:22:31+00:00" },
+            { state = "21", last_changed = "2026-11-30T10:25:31+00:00" },
+        } }]] end
+        local history = client:getHistory({ "sensor.a" }, 1796000000, 1796034031)
+        assert.are.same({ { t = 1796034031, v = 20.5 }, { t = 1796034331, v = 21 } }, history["sensor.a"])
+        local url = require("socket.url").unescape(http.requests[1].url)
+        assert.truthy(url:find("/api/history/period/2026-11-30T00:53:20+00:00?", 1, true))
+        assert.truthy(url:find("end_time=2026-11-30T10:20:31+00:00", 1, true))
+        assert.truthy(url:find("filter_entity_id=sensor.a&", 1, true))
+        assert.truthy(url:find("&minimal_response&no_attributes", 1, true))
+    end)
+
     it("returns the states by entity ID", function()
         http.respond = function() return 200, '{ { entity_id = "light.a", state = "on" }, { entity_id = "light.b" } }' end
         local states = client:getAllStates()

@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:133 main.lua:60
+#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant 儀表板"
 
@@ -16,81 +16,85 @@ msgstr "Home Assistant 儀表板"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "一款 KOReader 外掛程式，可讓你控制連接到 Home Assistant 的裝置。"
 
-#: ha_client.lua:107 ha_client.lua:299 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "無效的回應"
 
-#: ha_client.lua:111
+#: ha_client.lua:112
 msgid "Token not accepted, check your token"
 msgstr "權杖未被接受，請檢查你的權杖"
 
-#: ha_client.lua:114
+#: ha_client.lua:115
 msgid "Unexpected API response, check your URL"
 msgstr "非預期的 API 回應，請檢查你的 URL"
 
-#: ha_client.lua:117
+#: ha_client.lua:118
 msgid "API not found, check your URL"
 msgstr "找不到 API，請檢查你的 URL"
 
-#: ha_client.lua:124
+#: ha_client.lua:125
 msgid "Request failed with status %1"
 msgstr "請求失敗，狀態碼 %1"
 
-#: ha_client.lua:138
+#: ha_client.lua:139
 msgid "Host response was not OK, check your URL"
 msgstr "主機回應異常，請檢查你的 URL"
 
-#: ha_client.lua:315
+#: ha_client.lua:478
 msgid "Couldn't create a token: %1"
 msgstr "無法建立權杖：%1"
 
-#: ha_dashboard_dialog.lua:290
+#: ha_dashboard_dialog.lua:292
 msgid "Loading…"
 msgstr "載入中…"
 
-#: ha_dashboard_dialog.lua:316
+#: ha_dashboard_dialog.lua:318
 msgid "Couldn't load the dashboard: %1"
 msgstr "無法載入儀表板：%1"
 
-#: ha_dashboard_dialog.lua:319
+#: ha_dashboard_dialog.lua:321
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "此儀表板由 Home Assistant 自動產生，因此沒有可顯示的卡片。請在 Home Assistant 中取得控制權，或透過選單圖示選擇其他儀表板。"
 
-#: ha_dashboard_dialog.lua:323
+#: ha_dashboard_dialog.lua:325
 msgid "This dashboard has no views yet."
 msgstr "此儀表板尚無視圖。"
 
-#: ha_dashboard_dialog.lua:361
+#: ha_dashboard_dialog.lua:398
 msgid "Cards on this view the reader can't show: %1"
 msgstr "此視圖中閱讀器無法顯示的卡片：%1"
 
-#: ha_dashboard_dialog.lua:380
+#: ha_dashboard_dialog.lua:417
 msgid "HA Dashboard offline: %1"
 msgstr "HA 儀表板離線：%1"
 
-#: ha_dashboard_dialog.lua:521
+#: ha_dashboard_dialog.lua:709
 msgid "Run the action of %1?"
 msgstr "執行 %1 的動作？"
 
-#: ha_dashboard_dialog.lua:538
+#: ha_dashboard_dialog.lua:731
 msgid "Couldn't run %1: %2"
 msgstr "無法執行 %1：%2"
 
-#: ha_dashboard_dialog.lua:581
+#: ha_dashboard_dialog.lua:776
 msgid "Other dashboard…"
 msgstr "其他儀表板…"
 
-#: ha_dashboard_dialog.lua:599
+#: ha_dashboard_dialog.lua:794
 msgid "Couldn't load the dashboards: %1"
 msgstr "無法載入儀表板清單：%1"
 
-#: ha_dashboard_dialog.lua:607
+#: ha_dashboard_dialog.lua:802
 msgid "Overview"
 msgstr "總覽"
 
-#: ha_dashboard_dialog.lua:618
+#: ha_dashboard_dialog.lua:813
 msgid "Dashboard"
 msgstr "儀表板"
+
+#: ha_dashboard_dialog.lua:955
+msgid "Last changed"
+msgstr "上次變更"
 
 #: ha_login_dialog.lua:20
 msgid "1 month"
@@ -148,7 +152,7 @@ msgstr "驗證碼錯誤，請再試一次"
 msgid "Two-factor authentication code"
 msgstr "雙重驗證碼"
 
-#: ha_settings_dialog.lua:39 main.lua:65
+#: ha_settings_dialog.lua:39 main.lua:72
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant 儀表板設定"
 
@@ -184,15 +188,11 @@ msgstr ""
 "測試失敗：%1\n"
 "仍要使用這些設定嗎？"
 
-#: ha_util.lua:99
-msgid "State"
-msgstr "狀態"
+#: ha_util.lua:178
+msgid "Unavailable"
+msgstr "無法使用"
 
-#: ha_util.lua:104
-msgid "Last changed"
-msgstr "上次變更"
-
-#: main.lua:201
+#: main.lua:209
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,10 +200,14 @@ msgstr ""
 "歡迎使用 Home Assistant 儀表板！\n"
 "請在設定中填寫 Home Assistant 的 URL 和權杖。"
 
-#: main.lua:203
+#: main.lua:211
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
 msgstr ""
 "歡迎使用 Home Assistant 儀表板！\n"
 "請在設定中確認 Home Assistant 的 URL 和權杖。"
+
+#: moreinfo.lua:169
+msgid "Attributes"
+msgstr "屬性"

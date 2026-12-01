@@ -11,7 +11,7 @@
             "type": "grid",
             "cards": [
               { "type": "heading", "heading": "Lights" },
-              { "type": "tile", "entity": "light.living_room" },
+              { "type": "tile", "entity": "light.living_room", "features": [{ "type": "light-brightness" }] },
               { "type": "tile", "entity": "light.kitchen" },
               { "type": "tile", "entity": "light.desk_lamp" },
               { "type": "tile", "entity": "light.hallway" },
@@ -22,7 +22,7 @@
             "type": "grid",
             "cards": [
               { "type": "heading", "heading": "Devices" },
-              { "type": "tile", "entity": "switch.coffee_machine", "name": "Coffee" },
+              { "type": "tile", "entity": "switch.coffee_machine", "name": "Coffee", "features": [{ "type": "toggle" }] },
               { "type": "tile", "entity": "fan.bedroom" },
               {
                 "type": "tile",
@@ -48,7 +48,113 @@
               { "type": "tile", "entity": "sensor.living_room_humidity", "name": "Humidity" },
               { "type": "tile", "entity": "sensor.power_usage" },
               { "type": "tile", "entity": "climate.thermostat" },
+              {
+                "type": "entity",
+                "entity": "climate.thermostat",
+                "name": "Room temperature",
+                "attribute": "current_temperature",
+                "unit": "°C"
+              },
               { "type": "history-graph", "entities": ["sensor.living_room_temperature"] }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Graphs",
+        "path": "graphs",
+        "type": "sections",
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "sensor", "entity": "sensor.living_room_temperature", "name": "Living room", "graph": "line" },
+              {
+                "type": "tile",
+                "entity": "sensor.power_usage",
+                "features": [{ "type": "trend-graph", "hours_to_show": 6 }]
+              },
+              {
+                "type": "history-graph",
+                "title": "Temperatures",
+                "entities": [
+                  "sensor.living_room_temperature",
+                  { "entity": "sensor.outdoor_temperature", "name": "Outside" }
+                ]
+              },
+              {
+                "type": "statistics-graph",
+                "title": "Indoor and outdoor, this week",
+                "chart_type": "line",
+                "period": "hour",
+                "days_to_show": 7,
+                "stat_types": ["mean"],
+                "entities": ["sensor.outdoor_temperature", "sensor.living_room_temperature"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Climate",
+        "path": "climate",
+        "type": "sections",
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "thermostat", "entity": "climate.thermostat", "name": "Living room" },
+              { "type": "thermostat", "entity": "climate.bedroom" }
+            ]
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "tile",
+                "entity": "climate.thermostat",
+                "name": "Living room",
+                "features": [{ "type": "target-temperature" }]
+              },
+              { "type": "tile", "entity": "climate.bedroom", "features": [{ "type": "target-temperature" }] }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Pictures",
+        "path": "pictures",
+        "type": "sections",
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "heading", "heading": "Front door" },
+              { "type": "picture-entity", "entity": "camera.front_door" },
+              { "type": "tile", "entity": "lock.front_door" },
+              { "type": "tile", "entity": "light.hallway" }
+            ]
+          },
+          {
+            "type": "grid",
+            "cards": [
+              {
+                "type": "picture-glance",
+                "title": "Garden",
+                "image": "/local/garden.jpg",
+                "aspect_ratio": "2:1",
+                "entities": [
+                  "binary_sensor.back_door",
+                  { "entity": "sensor.outdoor_temperature", "show_state": true },
+                  "light.garden"
+                ]
+              },
+              {
+                "type": "picture",
+                "image": "/local/floorplan.png",
+                "alt_text": "Floor plan",
+                "tap_action": { "action": "navigate", "navigation_path": "/lovelace/home" }
+              }
             ]
           }
         ]
@@ -57,19 +163,35 @@
         "title": "Everything else",
         "path": "other",
         "cards": [
+          { "type": "media-control", "entity": "media_player.living_room_speaker" },
           {
             "type": "entities",
             "title": "Around the house",
             "entities": [
               "switch.christmas_tree",
+              "light.kitchen",
               "cover.living_room_blinds",
               "binary_sensor.back_door",
               { "type": "divider" },
               "media_player.living_room_speaker",
               "vacuum.robot",
               "input_boolean.guest_mode",
-              { "entity": "script.good_night", "name": "Good night" }
+              { "entity": "script.good_night", "name": "Good night" },
+              {
+                "type": "perform-action",
+                "name": "All lights off",
+                "icon": "mdi:lightbulb-off",
+                "action_name": "Run",
+                "perform_action": "light.turn_off",
+                "target": { "entity_id": ["light.living_room", "light.kitchen", "light.desk_lamp", "light.hallway"] }
+              }
             ]
+          },
+          {
+            "type": "button",
+            "name": "Back to Home",
+            "icon": "mdi:home",
+            "tap_action": { "action": "navigate", "navigation_path": "/lovelace/home" }
           },
           {
             "type": "glance",
@@ -88,8 +210,8 @@
           {
             "type": "grid",
             "cards": [
-              { "type": "tile", "entity": "light.bedroom" },
-              { "type": "tile", "entity": "fan.bedroom" },
+              { "type": "light", "entity": "light.bedroom" },
+              { "type": "button", "entity": "fan.bedroom", "show_state": true },
               {
                 "type": "button",
                 "entity": "script.good_night",
@@ -100,8 +222,44 @@
                   "target": { "entity_id": "script.good_night" }
                 }
               },
-              { "type": "tile", "entity": "sensor.outdoor_temperature", "name": "Outside" }
+              { "type": "sensor", "entity": "sensor.outdoor_temperature", "name": "Outside" },
+              {
+                "type": "button",
+                "name": "Whole house",
+                "icon": "mdi:home",
+                "tap_action": { "action": "navigate", "navigation_path": "/lovelace/0" }
+              }
             ]
+          },
+          {
+            "type": "horizontal-stack",
+            "cards": [
+              { "type": "button", "entity": "light.living_room", "show_name": false },
+              { "type": "button", "entity": "light.kitchen", "show_name": false },
+              { "type": "button", "entity": "light.desk_lamp", "show_name": false },
+              { "type": "button", "entity": "light.hallway", "show_name": false }
+            ]
+          },
+          {
+            "type": "tile",
+            "entity": "vacuum.robot",
+            "features": [{ "type": "vacuum-commands", "commands": ["start_pause", "stop", "locate", "return_home"] }]
+          },
+          {
+            "type": "tile",
+            "entity": "switch.christmas_tree",
+            "hide_state": true,
+            "visibility": [{ "condition": "state", "entity": "sun.sun", "state": "below_horizon" }]
+          },
+          {
+            "type": "conditional",
+            "conditions": [{ "condition": "state", "entity": "person.alex", "state_not": "home" }],
+            "card": { "type": "tile", "entity": "lock.front_door", "name": "Lock up (Alex is out)" }
+          },
+          {
+            "type": "glance",
+            "show_state": false,
+            "entities": ["person.alex", "sun.sun", { "entity": "weather.home", "show_state": true }]
           }
         ]
       }

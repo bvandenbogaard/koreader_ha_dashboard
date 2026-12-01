@@ -9,7 +9,7 @@ https://github.com/home-assistant/core), which this script downloads.
 
 data/icons.json: a curated set of Material Design Icons, in the form Home
 Assistant's frontend serves them: every icon the plugin uses for a domain, every
-icon those rules and the demo entities use, and some extras to search for. The
+icon those rules, the demo entities and the demo dashboards use, and some extras. The
 path data comes from the official @mdi/svg package (Apache-2.0,
 https://pictogrammers.com), which this script reads but doesn't download. Get and
 unpack it first:
@@ -31,8 +31,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 HA_CORE = "https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components"
 
-# Icons worth finding with the icon picker's search, besides those in use.
+# Icons for trying out cards in data/dashboards.json, besides those in use, and
+# the ones the dashboard shows for buttons without an entity.
 EXTRA_ICONS = """
+    arrow-right-circle gesture-tap-button
     lamp floor-lamp desk-lamp lightbulb-outline lightbulb-group lightbulb-off
     ceiling-light ceiling-fan chandelier wall-sconce outdoor-lamp led-strip
     fan-off door-open door-closed garage-open lock-open blinds-open curtains
@@ -40,6 +42,7 @@ EXTRA_ICONS = """
     washing-machine dishwasher fridge stove kettle radiator air-conditioner
     home sofa-outline thermometer-lines water fire bell battery wifi
     weather-sunny weather-rainy snowflake music play-pause speaker-off
+    power skip-previous skip-next pause arrow-up arrow-down brightness-6 creation
 """.split()
 
 
@@ -52,6 +55,9 @@ def icons_in_use():
         icon = entity.get("attributes", {}).get("icon", "")
         if icon.startswith("mdi:"):
             names.add(icon[4:])
+    # Icons set on the mock's dashboard cards.
+    dashboards = (HERE / "data" / "dashboards.json").read_text(encoding="utf-8")
+    names.update(re.findall(r'"mdi:([a-z0-9-]+)"', dashboards))
     return names
 
 
