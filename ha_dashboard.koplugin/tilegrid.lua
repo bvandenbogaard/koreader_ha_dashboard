@@ -24,6 +24,7 @@ local GraphWidget = require("graphwidget")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan = require("ui/widget/horizontalspan")
 local IconTextButton = require("icontextbutton")
+local IconWidget = require("iconwidget")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LeftContainer = require("ui/widget/container/leftcontainer")
 local LevelBar = require("levelbar")
@@ -79,14 +80,34 @@ local function isVertical(tile)
     return tile.vertical or TileLayout.span(tile) <= VERTICAL_MAX_SPAN
 end
 
---- A title row's text widget.
-local function headingWidget(text, width)
-    return TextWidget:new {
-        text = tostring(text),
-        face = Font:getFace("cfont", HEADING_FONT_SIZE),
-        bold = true,
-        max_width = width,
-        truncate_with_ellipsis = true,
+--- A title row: its text, after its icon if it has one. The icon is as tall as
+--- the text, so a title row is as tall with an icon as without.
+---@param text string
+---@param width number|nil "Width it may take; nil to measure"
+---@param icon string|nil "An icon that's available now (see HAIcons)"
+local function headingWidget(text, width, icon)
+    local face = Font:getFace("cfont", HEADING_FONT_SIZE)
+    local function title(max_width)
+        return TextWidget:new {
+            text = tostring(text),
+            face = face,
+            bold = true,
+            max_width = max_width,
+            truncate_with_ellipsis = true,
+        }
+    end
+    if not icon then
+        return title(width)
+    end
+    local probe = title()
+    local size = probe:getSize().h
+    probe:free()
+    local gap = Size.padding.default
+    return HorizontalGroup:new {
+        align = "center",
+        IconWidget:new { icon = icon, width = size, height = size },
+        HorizontalSpan:new { width = gap },
+        title(width and (width - size - gap)),
     }
 end
 
@@ -499,7 +520,7 @@ function TileGrid:buildGrid()
         local row_height = self:getRowHeight(row)
         local content
         if row.heading then
-            content = headingWidget(row.heading, inner_width)
+            content = headingWidget(row.heading, inner_width, row.icon)
         else
             content = HorizontalGroup:new { align = "top" }
             -- Tiles are as tall as the tallest in the row, plus their graph and features inside them.

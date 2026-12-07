@@ -216,6 +216,18 @@ describe("layout", function()
             { { type = "heading", heading = "Climate" }, { type = "tile", entity = "sensor.b" } })))
     end)
 
+    it("keeps a heading card's icon, and an entities card's, with their titles", function()
+        local items = HALovelace.viewTiles(sections(
+            { { type = "heading", heading = "Lights", icon = "mdi:lightbulb-group" } },
+            { { type = "entities", title = "Around", icon = "mdi:home", entities = { "light.a" } } },
+            { { type = "heading", heading = "Plain" }, { type = "heading", heading = "Odd", icon = "not an icon" } }))
+        local icons = {}
+        for _, item in ipairs(items) do
+            if item.heading then icons[item.heading] = item.icon or "none" end
+        end
+        assert.are.same({ Lights = "mdi:lightbulb-group", Around = "mdi:home", Plain = "none", Odd = "none" }, icons)
+    end)
+
     it("uses an older section's title, and an entities card's title", function()
         assert.are.same({ "|", "# Old", "# Around", "light.a:6" }, layout({ type = "sections", sections = {
             { title = "Old", cards = { { type = "entities", title = "Around", entities = { "light.a" } } } },

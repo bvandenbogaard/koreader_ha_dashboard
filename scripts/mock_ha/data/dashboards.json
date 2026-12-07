@@ -10,7 +10,7 @@
           {
             "type": "grid",
             "cards": [
-              { "type": "heading", "heading": "Lights" },
+              { "type": "heading", "heading": "Lights", "icon": "mdi:lightbulb-group" },
               { "type": "tile", "entity": "light.living_room", "features": [{ "type": "light-brightness" }] },
               { "type": "tile", "entity": "light.kitchen" },
               { "type": "tile", "entity": "light.desk_lamp" },
@@ -21,7 +21,7 @@
           {
             "type": "grid",
             "cards": [
-              { "type": "heading", "heading": "Devices" },
+              { "type": "heading", "heading": "Devices", "icon": "mdi:power-plug" },
               { "type": "tile", "entity": "switch.coffee_machine", "name": "Coffee", "features": [{ "type": "toggle" }] },
               { "type": "tile", "entity": "fan.bedroom" },
               {
@@ -43,7 +43,7 @@
           {
             "type": "grid",
             "cards": [
-              { "type": "heading", "heading": "Climate" },
+              { "type": "heading", "heading": "Climate", "icon": "mdi:thermometer" },
               { "type": "tile", "entity": "sensor.living_room_temperature", "name": "Temperature" },
               { "type": "tile", "entity": "sensor.living_room_humidity", "name": "Humidity" },
               { "type": "tile", "entity": "sensor.power_usage" },
@@ -129,7 +129,7 @@
           {
             "type": "grid",
             "cards": [
-              { "type": "heading", "heading": "Front door" },
+              { "type": "heading", "heading": "Front door", "icon": "mdi:door" },
               { "type": "picture-entity", "entity": "camera.front_door" },
               { "type": "tile", "entity": "lock.front_door" },
               { "type": "tile", "entity": "light.hallway" }

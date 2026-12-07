@@ -43,6 +43,12 @@ describe("TileLayout.rows", function()
         assert.are.same({ 1, 1 }, { rows[1].group, rows[2].group })
     end)
 
+    it("keeps a title's icon on its row", function()
+        local rows = TileLayout.rows({ { heading = "Lights", icon = "mdi:sofa" }, tile("a"), { heading = "Plain" } })
+        assert.are.equal("mdi:sofa", rows[1].icon)
+        assert.is_nil(rows[3].icon)
+    end)
+
     it("ends a row at a title or a section start, and groups a title with its tiles", function()
         local rows = TileLayout.rows({
             { section = true }, { heading = "Lights" }, tile("a"),

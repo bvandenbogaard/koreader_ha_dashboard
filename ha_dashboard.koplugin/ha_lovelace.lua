@@ -28,7 +28,8 @@ reader shows the cards it can and counts the rest:
                                       also gets one, inside its tile)
   grid, vertical-stack,               the cards inside, in order; sections of a
   horizontal-stack, sections          "sections" view too
-  heading                             left out (only decoration)
+  heading                             a title row, with its icon if it has one
+                                      (its badges are left out)
   anything else                       counted as not shown
 
 A tap runs the card's tap action when it's `toggle`, `perform-action` (or the
@@ -49,7 +50,8 @@ horizontal stack or grid card share their row. Card heights aren't used.
 Only plain data comes out, so the result can be saved with the settings:
   dashboards: { { title, url_path } }
   views:      { { title, key, index } } key: the view's path, or else its position
-  tiles:      a list of tiles, { heading = text } items, { section = true }
+  tiles:      a list of tiles, { heading = text, icon } items (icon: the heading
+              card's or an entities card's, if any), { section = true }
               items where a section starts and { row_break = true } items around
               cards that hold others (see TileLayout). Any of them can have
               `when`: lists of visibility conditions (of its card, conditional
@@ -587,7 +589,7 @@ local function addCard(card, out, ctx)
         return skipped
     elseif kind == "heading" then
         if plainName(card.heading) then
-            table.insert(out, { heading = card.heading })
+            table.insert(out, { heading = card.heading, icon = plainIcon(card.icon) })
         end
         return 0
     elseif kind == "tile" then
@@ -751,7 +753,8 @@ local function addCard(card, out, ctx)
         end
         rowBreak(out, ctx)
         if plainName(card.title) then
-            table.insert(out, { heading = card.title })
+            -- An entities card's icon goes with its title, as in Home Assistant.
+            table.insert(out, { heading = card.title, icon = plainIcon(card.icon) })
         end
         for _, row_tile in ipairs(row_tiles) do
             table.insert(out, row_tile)
@@ -807,7 +810,7 @@ end
 --- The tiles for one view, in the view's order, with the headings and section
 --- starts between them, and how many cards aren't shown.
 ---@param view table "A view of the lovelace/config result"
----@return table "Tiles and { heading = text } / { section = true } items, see the header comment"
+---@return table "Tiles and { heading = text, icon } / { section = true } items, see the header comment"
 ---@return number "Cards the reader can't show"
 function HALovelace.viewTiles(view)
     local out = {}

@@ -524,6 +524,32 @@ describe("HADashboardDialog connectivity", function()
             assert.are.equal(1, UIManager:taskCount())
         end)
 
+        describe("of headings", function()
+            local function heading(dashboard)
+                for _, item in ipairs(dashboard.menu.tiles) do
+                    if item.heading then return item end
+                end
+            end
+
+            it("shows a heading's icon that's on the device", function()
+                table.insert(client.dashboard.views[1].cards, 1, { type = "heading", heading = "Lights", icon = "mdi:robot" })
+                local dashboard = open()
+                UIManager:advance(0)
+                assert.are.equal("Lights", heading(dashboard).heading)
+                assert.are.equal("mdi:robot", heading(dashboard).icon)
+            end)
+
+            it("shows the heading without its icon until it's fetched, not with a stand-in", function()
+                table.insert(client.dashboard.views[1].cards, 1, { type = "heading", heading = "Lights", icon = "mdi:sofa" })
+                local dashboard = open()
+                UIManager:advance(0)
+                assert.is_nil(heading(dashboard).icon)
+
+                UIManager:advance(1)
+                assert.are.equal("mdi:sofa", heading(dashboard).icon)
+            end)
+        end)
+
         it("follows Home Assistant's icon rules for the entity's state", function()
             client.entity_icons = {
                 light = { _ = { default = "mdi:lightbulb", state = { off = "mdi:lightbulb-off" } } },

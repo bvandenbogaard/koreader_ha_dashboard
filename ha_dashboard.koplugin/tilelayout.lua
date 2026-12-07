@@ -6,7 +6,7 @@ rows and draws a page.
 
 Items, in order:
   tiles             { span = width in columns of 12 (default 6, half), ... }
-  title rows        { heading = text }
+  title rows        { heading = text, icon = icon shown before it, if any }
   section starts    { section = true }
   row breaks        { row_break = true }, e.g. around a card that holds others
 A title row or section start ends the row before it, and starts a group: the
@@ -30,7 +30,7 @@ end
 
 --- The items in rows: tiles fill a row from the left until the next one doesn't fit.
 ---@param items table "Tiles, title rows and section starts, see the header comment"
----@return table "{ { heading = text, group = n } or { tiles = { ... }, group = n } }"
+---@return table "{ { heading = text, icon, group = n } or { tiles = { ... }, group = n } }"
 function TileLayout.rows(items)
     local rows = {}
     local group, group_has_rows = 1, false
@@ -54,7 +54,7 @@ function TileLayout.rows(items)
                 group, group_has_rows = group + 1, false
             end
             if item.heading then
-                table.insert(rows, { heading = item.heading, group = group })
+                table.insert(rows, { heading = item.heading, icon = item.icon, group = group })
                 group_has_rows = true
             end
         else

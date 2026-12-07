@@ -1683,6 +1683,22 @@ function HADashboardDialog:_featureButtons(tile, entity)
     return #buttons > 0 and buttons or nil
 end
 
+--- A title row's icon, once it's on the device. Until then the title shows without
+--- one (not with a stand-in, as tiles do), and the icon is fetched.
+---@private
+---@param name string|nil "The heading's icon, e.g. mdi:sofa"
+---@return string|nil
+function HADashboardDialog:_headingIcon(name)
+    if not name then
+        return nil
+    end
+    local icon, missing = self.main.icons:resolve({ name })
+    for _, missing_name in ipairs(missing) do
+        self.missing_icons[missing_name] = true
+    end
+    return icon == name and icon or nil
+end
+
 --- The tiles for the menu, in the dashboard's order, with its title rows and
 --- section starts (see TileLayout).
 ---@private
@@ -1696,7 +1712,8 @@ function HADashboardDialog:_buildTiles(entity_states)
     for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
         local visible = HALovelace.isVisible(tile, env)
         if visible and (tile.heading or tile.section or tile.row_break) then
-            table.insert(items, { heading = tile.heading, section = tile.section, row_break = tile.row_break })
+            table.insert(items, { heading = tile.heading, icon = self:_headingIcon(tile.icon),
+                section = tile.section, row_break = tile.row_break })
         elseif visible and tile.calendar then
             table.insert(items, self:_calendarTile(tile))
         elseif visible and tile.history then
