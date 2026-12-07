@@ -82,6 +82,11 @@ local function fakeClient()
         if self.down or not self.entity_display then return nil, "no registry" end
         return self.entity_display
     end
+    -- The user's language and region settings: never changed unless a test sets `locale`.
+    function client:getLocalePreferences()
+        if self.down then return nil, "down" end
+        return self.locale or {}
+    end
     function client:getTemperatureUnit()
         if self.down then return nil, "down" end
         return self.temperature_unit or "°C"
@@ -102,6 +107,21 @@ local function fakeClient()
             ["/static/mdi/all.json"] = { sofa = "M1 1H2", ["lightbulb-off"] = "M3 3H4" },
         })[path]
     end
+    -- A calendar with, today, an event at 10:00 and one lasting the whole day.
+    client.calendar_requests = {}
+    function client:getCalendarEvents(entity_id, t0, t1)
+        table.insert(self.calendar_requests, { entity_id = entity_id, t0 = t0, t1 = t1 })
+        if self.down then return nil, self.error end
+        local today = os.date("*t")
+        local at = os.time { year = today.year, month = today.month, day = today.day, hour = 10 }
+        return {
+            { summary = "Dentist", location = "Main Street",
+              start = { dateTime = os.date("!%Y-%m-%dT%H:%M:%S+00:00", at) },
+              ["end"] = { dateTime = os.date("!%Y-%m-%dT%H:%M:%S+00:00", at + 1800) } },
+            { summary = "Bins", start = { date = os.date("%Y-%m-%d", at) },
+              ["end"] = { date = os.date("%Y-%m-%d", at + 86400) } },
+        }
+    end
     -- Home Assistant's icon rules (WebSocket API): none unless a test sets `entity_icons`.
     function client:getEntityIcons()
         if self.down or not self.entity_icons then return nil, "no icon rules" end
@@ -121,8 +141,12 @@ local function fakeMain(client, cache_dir)
         },
         states = require("ha_states"):new { client = client, cache_dir = cache_dir, koreader_language = "C" },
         history = require("ha_history"):new { client = client, cache_dir = cache_dir },
+        calendars = require("ha_calendar"):new { client = client, cache_dir = cache_dir },
         settings = { data = {} },
         -- As the plugin's own (main.lua), minus writing the settings file.
+        saveHiddenCalendars = function(self, hidden)
+            self.settings.data.hidden_calendars = hidden
+        end,
         saveDashboardCache = function(self, definition)
             self.settings.data.dashboard_cache = definition
             self.cache_saves = (self.cache_saves or 0) + 1
@@ -781,6 +805,126 @@ describe("HADashboardDialog connectivity", function()
             tree.switch_callback()
             assert.are.same({ domain = "switch", service = "toggle", data = { entity_id = "switch.tree" } },
                 client.service_calls[1])
+        end)
+
+        describe("a calendar card", function()
+            local function calendar()
+                client.dashboard.views[1].cards = { { type = "calendar", title = "Family",
+                    entities = { "calendar.family" } } }
+                local dashboard = open()
+                UIManager:advance(0)
+                return dashboard, dashboard.menu.tiles[1]
+            end
+
+            local function todayIn(month)
+                for i, day in ipairs(month.days) do
+                    if day.today then return i, day end
+                end
+            end
+
+            it("shows this month with each day's events, today's marked", function()
+                client.locale = { language = "nl" } -- a 24-hour clock
+                local _, tile = calendar()
+                assert.are.equal("Family", tile.top_text)
+                local month = tile.calendar
+                assert.are.equal(42, #month.days)
+                assert.truthy(month.month_label:find(tostring(os.date("*t").year), 1, true))
+                assert.is_nil(month.on_today) -- this month shows already
+                local _, today = todayIn(month)
+                assert.are.same({ { text = "Bins", all_day = true }, { text = "10:00 Dentist", all_day = false } },
+                    today.events)
+                assert.are.equal(1, #client.calendar_requests)
+            end)
+
+            it("pages to the next month and back to today's, asking for its events", function()
+                local dashboard, tile = calendar()
+                tile.calendar.on_next()
+                UIManager:advance(0)
+                local next_month = dashboard.menu.tiles[1].calendar
+                assert.is_nil(todayIn(next_month))
+                assert.truthy(next_month.on_today)
+                assert.are.equal(2, #client.calendar_requests)
+                assert.is_true(client.calendar_requests[2].t0 > client.calendar_requests[1].t0)
+
+                next_month.on_today()
+                UIManager:advance(0)
+                assert.truthy(todayIn(dashboard.menu.tiles[1].calendar))
+                assert.are.equal(2, #client.calendar_requests) -- known already
+            end)
+
+            it("starts the week and shows times as the user chose in Home Assistant", function()
+                client.locale = { language = "nl", first_weekday = "sunday", time_format = "12" }
+                local _, tile = calendar()
+                local month = tile.calendar
+                assert.are.equal("Sun", month.weekdays[1])
+                local _, today = todayIn(month)
+                assert.are.equal("10:00 AM Dentist", today.events[2].text)
+
+                client.locale = { language = "nl", first_weekday = "language", time_format = "language" }
+                main.states.locale_fetched = nil
+                main.states:prepare({})
+                month = HADashboardDialog._calendarTile(main.dashboard_dialog, main.dashboard_dialog.definition.tiles[1])
+                    .calendar
+                assert.are.equal("Mon", month.weekdays[1])
+            end)
+
+            it("shows Home Assistant's Calendar page as a month of all calendars", function()
+                client.states["calendar.family"] = state("calendar.family", "off")
+                client.states["calendar.bins"] = state("calendar.bins", "off")
+                main.settings.data.dashboard = "calendar"
+                local dashboard = open()
+                UIManager:advance(0)
+                assert.are.equal("Calendar", dashboard.menu.title)
+                assert.are.equal(0, client.dashboard_loads) -- not a dashboard with cards
+                local month = dashboard.menu.tiles[1].calendar
+                assert.truthy(month)
+                local asked = {}
+                for _, request in ipairs(client.calendar_requests) do asked[request.entity_id] = true end
+                assert.are.same({ ["calendar.family"] = true, ["calendar.bins"] = true }, asked)
+                local _, today = todayIn(month)
+                assert.are.equal(4, #today.events) -- two of each calendar
+            end)
+
+            it("lets the Calendar page's picker show and hide calendars, and keeps the choice", function()
+                client.states["calendar.family"] = state("calendar.family", "off")
+                client.states["calendar.family"].attributes.friendly_name = "Family"
+                client.states["calendar.bins"] = state("calendar.bins", "off")
+                client.states["calendar.bins"].attributes.friendly_name = "Bins"
+                main.settings.data.dashboard = "calendar"
+                local dashboard = open()
+                UIManager:advance(0)
+                local month = dashboard.menu.tiles[1].calendar
+                assert.are.equal("Calendars", month.pick_label)
+
+                month.on_pick()
+                local picker = UIManager.shown[#UIManager.shown]
+                assert.are.equal("Calendars", picker.title)
+                assert.are.same({ "✓ Bins", "✓ Family" }, { picker.buttons[1][1].text, picker.buttons[2][1].text })
+                picker.buttons[1][1].callback() -- hide the bins
+                UIManager:advance(0)
+                assert.are.same({ ["calendar.bins"] = true }, main.settings.data.hidden_calendars)
+                local _, today = todayIn(dashboard.menu.tiles[1].calendar)
+                assert.are.equal(2, #today.events) -- only the family's
+                picker = UIManager.shown[#UIManager.shown] -- shown again, for the next choice
+                assert.are.same({ "Bins", "✓ Family" }, { picker.buttons[1][1].text, picker.buttons[2][1].text })
+
+                picker.buttons[1][1].callback() -- and back
+                UIManager:advance(0)
+                assert.are.same({}, main.settings.data.hidden_calendars)
+            end)
+
+            it("has no picker on a calendar card, which shows the card's calendars", function()
+                local _, tile = calendar()
+                assert.is_nil(tile.calendar.on_pick)
+            end)
+
+            it("shows a tapped day's events in full", function()
+                local _, tile = calendar()
+                tile.calendar.on_day((todayIn(tile.calendar)))
+                assert.are.equal(1, #UIManager:popupsMatching("Dentist"))
+                assert.are.equal(1, #UIManager:popupsMatching("Main Street"))
+                assert.are.equal(1, #UIManager:popupsMatching("All day"))
+            end)
         end)
 
         it("draws a sensor's graph from its history up to its current state", function()

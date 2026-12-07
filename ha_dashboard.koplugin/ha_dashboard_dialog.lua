@@ -14,10 +14,12 @@ fetched after drawing.
 local ButtonDialog = require("ui/widget/buttondialog")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local ConfirmBox = require("ui/widget/confirmbox")
+local TextViewer = require("ui/widget/textviewer")
 local InfoMessage = require("ui/widget/infomessage")
 local NetworkMgr = require("ui/network/manager")
 local Screen = require("device").screen
 local UIManager = require("ui/uimanager")
+local HACalendar = require("ha_calendar")
 local HAClimate = require("ha_climate")
 local HAImages = require("ha_images")
 local HALovelace = require("ha_lovelace")
@@ -319,6 +321,16 @@ end
 ---@return boolean|nil "True when Home Assistant couldn't be reached (or refused), rather than the dashboard being unusable"
 function HADashboardDialog:_fetchDefinition()
     local settings = self.main.settings.data
+    if settings.dashboard == HALovelace.CALENDAR_PANEL then
+        -- Home Assistant's Calendar page: a month of all calendars, as it shows them.
+        return {
+            url_path = settings.dashboard,
+            title = _("Calendar"),
+            views = {},
+            tiles = { { calendar = { all = true }, span = HALovelace.COLUMNS } },
+            skipped = 0,
+        }
+    end
     local config, err, code = self.main.client:getDashboardConfig(settings.dashboard)
     if config == nil and code ~= "config_not_found" then
         return nil, T(_("Couldn't load the dashboard: %1"), err or _("Unspecified error")), code == nil
@@ -430,8 +442,11 @@ function HADashboardDialog:_refreshStates(only_changes)
         -- Pictures: new ones, and a camera's snapshot every few minutes (see HAImages).
         local pictures = self:_pictureSources(states)
         local pictures_changed = #pictures > 0 and self.main.images:prepare(pictures)
+        -- Calendars' events, at most every 15 minutes (see HACalendar).
+        local calendars = self:_calendarRequests(states)
+        local calendars_changed = #calendars > 0 and self.main.calendars:prepare(calendars)
         -- Redrawing an unchanged dashboard only adds e-ink ghosting.
-        if history_changed or pictures_changed
+        if history_changed or pictures_changed or calendars_changed
             or not (only_changes and self.shown_states and statesSignature(states) == self.shown_signature) then
             self:_showStates(states)
         end
@@ -454,6 +469,9 @@ function HADashboardDialog:_entityIds()
     for _, tile in ipairs(items) do
         if tile.entity_id then
             ids[tile.entity_id] = true
+        end
+        for _, entity_id in ipairs(tile.calendar and tile.calendar.entities or {}) do
+            ids[entity_id] = true
         end
         for _, entity in ipairs(tile.history and tile.history.entities or {}) do
             ids[entity.entity_id] = true
@@ -487,6 +505,160 @@ function HADashboardDialog:_historyRequests()
         end
     end
     return requests
+end
+
+--- The month the calendars show: this one, or one paged to.
+---@private
+---@return number "Year"
+---@return number "Month"
+function HADashboardDialog:_calendarMonth()
+    local now = os.date("*t", (self.clock or os.time)())
+    return HACalendar.addMonths(now.year, now.month, self.calendar_offset or 0)
+end
+
+--- The events the view's calendars need: { { entity_id, year, month, first_weekday } }.
+---@private
+---@param entity_states table|nil "Entity states indexed by entity ID; default the ones shown"
+---@return table
+function HADashboardDialog:_calendarRequests(entity_states)
+    local requests = {}
+    local year, month = self:_calendarMonth()
+    local first_weekday = self.main.states:firstWeekday()
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        for _, entity_id in ipairs(tile.calendar and self:_calendarIds(tile, entity_states) or {}) do
+            table.insert(requests, { entity_id = entity_id, year = year, month = month, first_weekday = first_weekday })
+        end
+    end
+    return requests
+end
+
+--- Show another month: right away with what's known, then with its events
+--- once they're in (when there's a network).
+---@private
+---@param offset number "Months from this one; 0 for this month"
+function HADashboardDialog:_pageCalendar(offset)
+    self.calendar_offset = offset
+    self:_showStates(self.shown_states or {})
+    if NetworkMgr:isConnected() and self:_canPoll() then
+        UIManager:nextTick(function()
+            if not self.closed and self.main.calendars:prepare(self:_calendarRequests()) then
+                self:_showStates(self.shown_states or {})
+            end
+        end)
+    end
+end
+
+-- English month and weekday names, for KOReader's translations of them.
+local MONTH_NAMES = { "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December" }
+local WEEKDAY_NAMES = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+
+--- KOReader's translation of a month's or weekday's name, if it has one.
+local function dateName(kind, name)
+    local ok, datetime = pcall(require, "datetime")
+    local names = ok and type(datetime) == "table" and datetime[kind]
+    return names and names[name] or name
+end
+
+--- A calendar card's tile: its month, each day with its calendars' events.
+---@private
+---@param tile table "A tile of the definition with `calendar`"
+---@return table "A tile for TileGridMenu"
+function HADashboardDialog:_calendarTile(tile)
+    local year, month = self:_calendarMonth()
+    -- The week's first day and the clock the user chose in Home Assistant.
+    local first_weekday = self.main.states:firstWeekday()
+    local twelve = self.main.states:twelveHourClock()
+    local function clockText(t) return HAUtil.clockText(t, twelve) end
+    local days = HACalendar.grid(year, month, first_weekday)
+    local events = {}
+    for _, entity_id in ipairs(self:_calendarIds(tile)) do
+        for _, event in ipairs(self.main.calendars:events(entity_id, year, month) or {}) do
+            table.insert(events, event)
+        end
+    end
+    local by_day = HACalendar.byDay(events, days)
+    local today = os.date("*t", (self.clock or os.time)())
+    local shown = {}
+    for i, day in ipairs(days) do
+        local day_events = {}
+        for _, event in ipairs(by_day[i]) do
+            -- A timed event with its start time, on the day it starts.
+            local text = event.summary
+            if not event.all_day and event.t0 >= day.t0 then
+                text = clockText(event.t0) .. " " .. text
+            end
+            table.insert(day_events, { text = text, all_day = event.all_day })
+        end
+        shown[i] = {
+            day = day.day,
+            in_month = day.month == month,
+            today = day.year == today.year and day.month == today.month and day.day == today.day,
+            events = day_events,
+        }
+    end
+    local weekdays = {}
+    for i = 0, 6 do
+        weekdays[i + 1] = dateName("shortDayOfWeekTranslation", WEEKDAY_NAMES[(first_weekday - 1 + i) % 7 + 1])
+    end
+    local offset = self.calendar_offset or 0
+    return {
+        span = tile.span,
+        top_text = tile.name,
+        calendar = {
+            month_label = dateName("longMonthTranslation", MONTH_NAMES[month]) .. " " .. year,
+            today_label = _("Today"),
+            weekdays = weekdays,
+            days = shown,
+            on_day = function(index)
+                self:_showDay(days[index], by_day[index], twelve)
+            end,
+            on_today = offset ~= 0 and function() self:_pageCalendar(0) end or nil,
+            on_prev = function() self:_pageCalendar(offset - 1) end,
+            on_next = function() self:_pageCalendar(offset + 1) end,
+            -- On the Calendar page: which calendars show, as in Home Assistant.
+            on_pick = tile.calendar.all and function() self:_pickCalendars() end or nil,
+            pick_label = _("Calendars"),
+        },
+    }
+end
+
+--- A day's events in full: when, what and where.
+---@private
+---@param day table "From HACalendar.grid"
+---@param events table "Its events, from HACalendar.byDay"
+---@param twelve boolean "A 12-hour clock"
+function HADashboardDialog:_showDay(day, events, twelve)
+    local function clockText(t) return HAUtil.clockText(t, twelve) end
+    local date = os.date("*t", os.time { year = day.year, month = day.month, day = day.day, hour = 12 })
+    local title = T("%1 %2 %3 %4", dateName("shortDayOfWeekToLongTranslation", WEEKDAY_NAMES[date.wday]),
+        date.day, dateName("longMonthTranslation", MONTH_NAMES[date.month]), date.year)
+    local lines = {}
+    for _i, event in ipairs(events) do
+        local when
+        if event.all_day then
+            when = _("All day")
+        elseif event.t0 >= day.t0 and event.t1 <= day.t1 then
+            when = event.t1 > event.t0 and clockText(event.t0) .. "–" .. clockText(event.t1) or clockText(event.t0)
+        else
+            -- Over more than this day: when it starts and ends, with their dates.
+            when = os.date("%Y-%m-%d ", event.t0) .. clockText(event.t0)
+                .. " – " .. os.date("%Y-%m-%d ", event.t1) .. clockText(event.t1)
+        end
+        table.insert(lines, when)
+        table.insert(lines, event.summary)
+        if event.location then
+            table.insert(lines, event.location)
+        end
+        if event.description then
+            table.insert(lines, event.description)
+        end
+        table.insert(lines, "")
+    end
+    UIManager:show(TextViewer:new {
+        title = title,
+        text = #events > 0 and table.concat(lines, "\n") or _("No events"),
+    })
 end
 
 -- States whose icon is gray on a picture (Home Assistant's STATES_OFF, and no state).
@@ -580,7 +752,89 @@ function HADashboardDialog:_tileStates(all_states)
     for entity_id in pairs(self:_entityIds()) do
         states[entity_id] = all_states[entity_id]
     end
+    -- The Calendar page shows every calendar there is.
+    for _, tile in ipairs(self.definition and self.definition.tiles or {}) do
+        if tile.calendar and tile.calendar.all then
+            for entity_id, state in pairs(all_states) do
+                if HAUtil.domainOf(entity_id) == "calendar" then
+                    states[entity_id] = state
+                end
+            end
+        end
+    end
     return states
+end
+
+--- Every calendar Home Assistant has, by name.
+---@private
+---@param entity_states table|nil "Entity states indexed by entity ID; default the ones shown"
+---@return table "Entity IDs"
+function HADashboardDialog:_allCalendars(entity_states)
+    local states = entity_states or self.shown_states or {}
+    local ids = {}
+    for entity_id in pairs(states) do
+        if HAUtil.domainOf(entity_id) == "calendar" then
+            table.insert(ids, entity_id)
+        end
+    end
+    table.sort(ids, function(a, b)
+        local na, nb = HAUtil.entityName(states[a]):lower(), HAUtil.entityName(states[b]):lower()
+        if na ~= nb then return na < nb end
+        return a < b
+    end)
+    return ids
+end
+
+--- The calendars a calendar tile shows: its card's, or on the Calendar page all
+--- of them but those hidden with its picker.
+---@private
+---@param tile table "A tile of the definition with `calendar`"
+---@param entity_states table|nil "Entity states indexed by entity ID; default the ones shown"
+---@return table "Entity IDs, in order"
+function HADashboardDialog:_calendarIds(tile, entity_states)
+    if not tile.calendar.all then
+        return tile.calendar.entities or {}
+    end
+    local hidden = self.main.settings.data.hidden_calendars or {}
+    local ids = {}
+    for _, entity_id in ipairs(self:_allCalendars(entity_states)) do
+        if not hidden[entity_id] then
+            table.insert(ids, entity_id)
+        end
+    end
+    return ids
+end
+
+--- The Calendar page's picker, as Home Assistant's: every calendar, a ✓ before
+--- those shown; a tap shows or hides one, and the choice is kept.
+---@private
+function HADashboardDialog:_pickCalendars()
+    local hidden = {}
+    for entity_id, value in pairs(self.main.settings.data.hidden_calendars or {}) do
+        hidden[entity_id] = value
+    end
+    local states = self.shown_states or {}
+    local dialog
+    local buttons = {}
+    for _i, entity_id in ipairs(self:_allCalendars()) do -- not `_`: that's gettext
+        local name = HAUtil.entityName(states[entity_id])
+        table.insert(buttons, { {
+            text = hidden[entity_id] and name or ("✓ " .. name),
+            callback = function()
+                UIManager:close(dialog)
+                hidden[entity_id] = not hidden[entity_id] or nil
+                self.main:saveHiddenCalendars(hidden)
+                -- The month without it, or with its events once they're in; then the list again.
+                self:_pageCalendar(self.calendar_offset or 0)
+                self:_pickCalendars()
+            end,
+        } })
+    end
+    dialog = ButtonDialog:new {
+        title = _("Calendars"),
+        buttons = buttons,
+    }
+    UIManager:show(dialog)
 end
 
 --- Redraw the tiles with the given states, then fetch icons they're missing.
@@ -813,7 +1067,7 @@ function HADashboardDialog:_chooseDashboard()
     local buttons = {}
     for _i, dashboard in ipairs(dashboards) do -- not `_`: that's gettext
         -- Home Assistant's default dashboard has no title of its own.
-        local title = dashboard.title or _("Overview")
+        local title = dashboard.calendar and _("Calendar") or dashboard.title or _("Overview")
         table.insert(buttons, { {
             text = dashboard.url_path == current and ("✓ " .. title) or title,
             callback = function()
@@ -1443,6 +1697,8 @@ function HADashboardDialog:_buildTiles(entity_states)
         local visible = HALovelace.isVisible(tile, env)
         if visible and (tile.heading or tile.section or tile.row_break) then
             table.insert(items, { heading = tile.heading, section = tile.section, row_break = tile.row_break })
+        elseif visible and tile.calendar then
+            table.insert(items, self:_calendarTile(tile))
         elseif visible and tile.history then
             -- A history graph card: only when one of its entities is a number.
             local graph = self:_graph(tile.history.entities, tile.history, entity_states)

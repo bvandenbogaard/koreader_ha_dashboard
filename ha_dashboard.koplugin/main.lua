@@ -16,6 +16,7 @@ local HASettingsDialog = require("ha_settings_dialog")
 local HAClient = require("ha_client")
 local HAIcons = require("ha_icons")
 local HAStates = require("ha_states")
+local HACalendar = require("ha_calendar")
 local HAHistory = require("ha_history")
 local HAImages = require("ha_images")
 local UIManager = require("ui/uimanager")
@@ -42,6 +43,7 @@ local DEFAULT_SETTINGS = {
 ---@field icons HAIcons "Tile icons, fetched from that Home Assistant"
 ---@field states HAStates "How that Home Assistant shows states: its translations and display precision"
 ---@field history HAHistory "Sensor history for the graphs"
+---@field calendars HACalendar "Events for the calendar cards"
 ---@field images HAImages "Pictures for the picture cards"
 ---@field user_id string|nil "The Home Assistant user of the token, once asked for"
 ---@field dashboard_dialog HADashboardDialog|nil "The open dashboard, if any"
@@ -85,6 +87,7 @@ function HADashboard:_connect()
     self.icons = HAIcons:new { client = self.client }
     self.states = HAStates:new { client = self.client }
     self.history = HAHistory:new { client = self.client }
+    self.calendars = HACalendar:new { client = self.client }
     self.images = HAImages:new { client = self.client }
     self.user_id = nil -- asked for when a dashboard has cards only some users see
 end
@@ -161,6 +164,13 @@ function HADashboard:chooseView(url_path, view)
     if self.dashboard_dialog then
         self.dashboard_dialog:refresh()
     end
+end
+
+--- Which calendars the Calendar page leaves out, as chosen with its picker.
+---@param hidden table "Set of calendar entity IDs"
+function HADashboard:saveHiddenCalendars(hidden)
+    self.settings.data.hidden_calendars = hidden
+    self:_save()
 end
 
 --- Keep the view as last loaded, to show it while Home Assistant can't be reached.

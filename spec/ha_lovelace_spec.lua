@@ -502,6 +502,17 @@ describe("graphs", function()
         assert.are.same({ hours = 24, points = 24 }, tile.graph)
     end)
 
+    it("makes a wide month tile of a calendar card, of its calendars", function()
+        local items, skipped = HALovelace.viewTiles({ type = "sections", sections = { { cards = {
+            { type = "calendar", title = "Family", initial_view = "listWeek",
+              entities = { "calendar.family", { entity = "calendar.bins" }, "sensor.not_a_calendar" } },
+            { type = "calendar", entities = {} },
+        } } } })
+        assert.are.same({ name = "Family", calendar = { entities = { "calendar.family", "calendar.bins" } }, span = 12 },
+            items[#items])
+        assert.are.equal(1, skipped) -- the one without calendars
+    end)
+
     it("makes a wide graph tile of a history graph card", function()
         local items, skipped = HALovelace.viewTiles({ type = "sections", sections = { { cards = {
             { type = "history-graph", title = "Temperatures", hours_to_show = 48,
@@ -622,10 +633,12 @@ describe("views and dashboards", function()
             ["lovelace"] = { component_name = "lovelace", url_path = "lovelace" },
             ["e-reader"] = { component_name = "lovelace", url_path = "e-reader", title = "E-reader" },
             ["alpha"] = { component_name = "lovelace", url_path = "alpha", title = "Alpha" },
+            ["calendar"] = { component_name = "calendar", url_path = "calendar", title = "calendar" },
         })
         assert.are.same({
             { url_path = "lovelace" },
             { url_path = "alpha", title = "Alpha" },
+            { url_path = "calendar", calendar = true }, -- Home Assistant's Calendar page
             { url_path = "e-reader", title = "E-reader" },
         }, dashboards)
     end)

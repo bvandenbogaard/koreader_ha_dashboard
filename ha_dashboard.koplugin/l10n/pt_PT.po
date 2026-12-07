@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
+#: _meta.lua:12 ha_dashboard_dialog.lua:143 main.lua:69
 msgid "Home Assistant Dashboard"
 msgstr "Painel do Home Assistant"
 
@@ -16,7 +16,7 @@ msgstr "Painel do Home Assistant"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "Um plugin para o KOReader que permite controlar dispositivos ligados ao Home Assistant."
 
-#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:505 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "Resposta inválida"
 
@@ -40,59 +40,75 @@ msgstr "O pedido falhou com o estado %1"
 msgid "Host response was not OK, check your URL"
 msgstr "A resposta do servidor não está correta, verifique o URL"
 
-#: ha_client.lua:478
+#: ha_client.lua:521
 msgid "Couldn't create a token: %1"
 msgstr "Não foi possível criar um token: %1"
 
-#: ha_dashboard_dialog.lua:292
+#: ha_dashboard_dialog.lua:300
 msgid "Loading…"
 msgstr "A carregar…"
 
-#: ha_dashboard_dialog.lua:318
+#: ha_dashboard_dialog.lua:328 ha_dashboard_dialog.lua:1070
+msgid "Calendar"
+msgstr "Calendário"
+
+#: ha_dashboard_dialog.lua:336
 msgid "Couldn't load the dashboard: %1"
 msgstr "Não foi possível carregar o painel: %1"
 
-#: ha_dashboard_dialog.lua:321
+#: ha_dashboard_dialog.lua:339
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "O Home Assistant cria este painel sozinho, por isso não tem cartões para mostrar. Assuma o controlo dele no Home Assistant ou escolha outro painel com o ícone do menu."
 
-#: ha_dashboard_dialog.lua:325
+#: ha_dashboard_dialog.lua:343
 msgid "This dashboard has no views yet."
 msgstr "Este painel ainda não tem vistas."
 
-#: ha_dashboard_dialog.lua:398
+#: ha_dashboard_dialog.lua:416
 msgid "Cards on this view the reader can't show: %1"
 msgstr "Cartões desta vista que o leitor não consegue mostrar: %1"
 
-#: ha_dashboard_dialog.lua:417
+#: ha_dashboard_dialog.lua:435
 msgid "HA Dashboard offline: %1"
 msgstr "Painel do HA offline: %1"
 
-#: ha_dashboard_dialog.lua:709
+#: ha_dashboard_dialog.lua:621 ha_dashboard_dialog.lua:834
+msgid "Calendars"
+msgstr "Calendários"
+
+#: ha_dashboard_dialog.lua:640
+msgid "All day"
+msgstr "Todo o dia"
+
+#: ha_dashboard_dialog.lua:660
+msgid "No events"
+msgstr "Sem eventos"
+
+#: ha_dashboard_dialog.lua:968
 msgid "Run the action of %1?"
 msgstr "Executar a ação de %1?"
 
-#: ha_dashboard_dialog.lua:731
+#: ha_dashboard_dialog.lua:990
 msgid "Couldn't run %1: %2"
 msgstr "Não foi possível executar %1: %2"
 
-#: ha_dashboard_dialog.lua:776
+#: ha_dashboard_dialog.lua:1044
 msgid "Other dashboard…"
 msgstr "Outro painel…"
 
-#: ha_dashboard_dialog.lua:794
+#: ha_dashboard_dialog.lua:1062
 msgid "Couldn't load the dashboards: %1"
 msgstr "Não foi possível carregar os painéis: %1"
 
-#: ha_dashboard_dialog.lua:802
+#: ha_dashboard_dialog.lua:1070
 msgid "Overview"
 msgstr "Visão geral"
 
-#: ha_dashboard_dialog.lua:813
+#: ha_dashboard_dialog.lua:1081
 msgid "Dashboard"
 msgstr "Painel"
 
-#: ha_dashboard_dialog.lua:955
+#: ha_dashboard_dialog.lua:1225
 msgid "Last changed"
 msgstr "Última alteração"
 
@@ -152,7 +168,7 @@ msgstr "Código incorreto, tente novamente"
 msgid "Two-factor authentication code"
 msgstr "Código de autenticação de dois fatores"
 
-#: ha_settings_dialog.lua:39 main.lua:72
+#: ha_settings_dialog.lua:39 main.lua:74
 msgid "Home Assistant Dashboard settings"
 msgstr "Definições do painel do Home Assistant"
 
@@ -188,11 +204,11 @@ msgstr ""
 "O teste falhou: %1\n"
 "Utilizar as definições mesmo assim?"
 
-#: ha_util.lua:178
+#: ha_util.lua:263
 msgid "Unavailable"
 msgstr "Indisponível"
 
-#: main.lua:209
+#: main.lua:219
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,7 +216,7 @@ msgstr ""
 "Bem-vindo ao painel do Home Assistant!\n"
 "Defina o URL e o token do Home Assistant nas definições."
 
-#: main.lua:211
+#: main.lua:221
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
@@ -208,6 +224,6 @@ msgstr ""
 "Bem-vindo ao painel do Home Assistant!\n"
 "Confirme o URL e o token do Home Assistant nas definições."
 
-#: moreinfo.lua:169
+#: moreinfo.lua:173
 msgid "Attributes"
 msgstr "Atributos"

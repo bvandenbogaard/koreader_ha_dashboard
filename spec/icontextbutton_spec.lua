@@ -6,7 +6,7 @@ local STUBBED = {
     "ui/gesturerange", "ui/widget/horizontalgroup", "ui/widget/horizontalspan", "iconwidget",
     "ui/widget/container/inputcontainer", "ui/widget/container/leftcontainer", "ui/size",
     "ui/widget/textwidget", "ui/uimanager", "ui/widget/verticalgroup", "ui/widget/verticalspan", "switchwidget", "icontextbutton",
-    "ui/widget/widget", "drawing",
+    "ui/widget/widget", "drawing", "ui/widget/overlapgroup",
 }
 
 describe("IconTextButton tap feedback", function()

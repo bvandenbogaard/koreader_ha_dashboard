@@ -2,7 +2,8 @@
 Tile button: an icon on the left, a bold top line and a regular bottom line
 on the right, in a rounded frame; or, `vertical`, the icon above the two lines,
 centered, for narrow tiles; or, `large_value`, as Home Assistant's sensor card
-(name, large value, icon on the right); with `below` (a sensor's graph) under
+(name, large value, icon on the right); with `behind` (a sensor card's graph)
+along the bottom behind the text, reaching the frame's sides and bottom; with `below` (a tile's graph) under
 it all, in the same frame. Tap calls `callback` (after briefly inverting the
 tile as feedback), long-press `hold_callback`. With `switch` (true for on, false
 for off), a switch on the right (not on vertical tiles); a tap on it calls
@@ -24,6 +25,7 @@ local HorizontalSpan  = require("ui/widget/horizontalspan")
 local IconWidget      = require("iconwidget")
 local InputContainer  = require("ui/widget/container/inputcontainer")
 local LeftContainer   = require("ui/widget/container/leftcontainer")
+local OverlapGroup    = require("ui/widget/overlapgroup")
 local Size            = require("ui/size")
 local SwitchWidget    = require("switchwidget")
 local TextWidget      = require("ui/widget/textwidget")
@@ -68,6 +70,7 @@ local IconTextButton  = InputContainer:extend {
     enabled = true,    -- false: dimmed, and taps do nothing
     below_to_edge = false, -- `below` reaches the frame's sides and bottom: no padding there
     below = nil,       -- a widget under the icon and text, inside the frame (e.g. a graph)
+    behind = nil,      -- a widget along the bottom, drawn first, the text over it (a sensor card's graph)
     cover = nil,       -- a widget filling the frame instead of icon and text (a picture)
     large_value = false, -- as Home Assistant's sensor card: the name, then bottom_text large
                          -- with `unit` small after it, and the icon on the right
@@ -166,20 +169,36 @@ function IconTextButton:init()
     local content_size = content:getSize()
     local below_height = self.below and self.below:getSize().h or 0
     -- Reaching the edges, `below` leaves out the frame's padding at the sides and bottom.
-    local to_edge = self.below and self.below_to_edge
+    local to_edge = (self.below and self.below_to_edge) or self.behind ~= nil
     local edge_padding = to_edge and Size.padding.button or 0
     local Container = centered and CenterContainer or LeftContainer
+    local full_height = math.max(content_size.h + 2 * self.padding,
+        (self.height or 0) - frame_size + edge_padding - below_height)
     local container = Container:new {
         dimen = Geom:new {
             w = inner_width or content_size.w,
-            h = math.max(content_size.h + 2 * self.padding,
-                (self.height or 0) - frame_size + edge_padding - below_height),
+            -- With a graph behind it, the text stays at the top: only the graph fills the height.
+            h = self.behind and content_size.h + 2 * self.padding or full_height,
         },
         content,
     }
     if to_edge then
         container = HorizontalGroup:new {
             HorizontalSpan:new { width = edge_padding }, container, HorizontalSpan:new { width = edge_padding },
+        }
+    end
+    if self.behind then
+        -- First the graph at the bottom, then the text over it.
+        local width = container:getSize().w
+        local behind_height = self.behind:getSize().h
+        container = OverlapGroup:new {
+            dimen = Geom:new { w = width, h = full_height },
+            VerticalGroup:new {
+                align = "left",
+                VerticalSpan:new { width = math.max(0, full_height - behind_height) },
+                self.behind,
+            },
+            container,
         }
     end
     if self.below then

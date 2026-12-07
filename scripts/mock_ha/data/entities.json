@@ -19,6 +19,8 @@
   { "entity_id": "sensor.power_usage", "state": "412", "attributes": { "friendly_name": "Power usage", "icon": "mdi:flash", "unit_of_measurement": "W", "device_class": "power" } },
   { "entity_id": "binary_sensor.back_door", "state": "off", "attributes": { "friendly_name": "Back door", "icon": "mdi:door", "device_class": "door" } },
   { "entity_id": "media_player.living_room_speaker", "state": "playing", "attributes": { "friendly_name": "Living room speaker", "icon": "mdi:speaker", "supported_features": 21943, "media_content_type": "music", "media_duration": 245, "media_position": 72, "media_title": "Harbour Lights", "media_artist": "The Quiet Rooms", "media_album_name": "Low Tide", "entity_picture": "/api/media_player_proxy/media_player.living_room_speaker?token=mockmediatoken&cache=1" } },
+  { "entity_id": "calendar.family", "state": "off", "attributes": { "friendly_name": "Family", "message": "Piano lesson" } },
+  { "entity_id": "calendar.bins", "state": "off", "attributes": { "friendly_name": "Bins", "message": "Paper bin" } },
   { "entity_id": "vacuum.robot", "state": "docked", "attributes": { "friendly_name": "Robot vacuum", "supported_features": 12828 } },
   { "entity_id": "input_boolean.guest_mode", "state": "off", "attributes": { "friendly_name": "Guest mode", "icon": "mdi:account-multiple" } },
   { "entity_id": "scene.movie_night", "state": "unknown", "attributes": { "friendly_name": "Movie night", "icon": "mdi:movie-open" } },

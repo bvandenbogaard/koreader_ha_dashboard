@@ -51,6 +51,10 @@ local function newUIManager()
 
     function UIManager:setDirty() end
 
+    function UIManager:nextTick(action)
+        self:scheduleIn(0, action)
+    end
+
     --- Number of scheduled tasks, e.g. to check that polling doesn't pile up.
     function UIManager:taskCount()
         return #self.tasks

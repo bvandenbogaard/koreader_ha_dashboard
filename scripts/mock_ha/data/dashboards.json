@@ -160,6 +160,19 @@
         ]
       },
       {
+        "title": "Calendar",
+        "path": "calendar",
+        "type": "sections",
+        "sections": [
+          {
+            "type": "grid",
+            "cards": [
+              { "type": "calendar", "title": "Family", "entities": ["calendar.family", "calendar.bins"], "initial_view": "dayGridMonth" }
+            ]
+          }
+        ]
+      },
+      {
         "title": "Everything else",
         "path": "other",
         "cards": [

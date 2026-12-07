@@ -36,6 +36,23 @@ describe("HAHistory.range", function()
     end)
 end)
 
+describe("HAHistory.steps", function()
+    it("holds each value until the next, without averaging, up to the end", function()
+        local values = HAHistory.steps({ { t = 20, v = 1 }, { t = 50, v = 5 }, { t = 51, v = 2 } }, 0, 100, 101)
+        assert.is_nil(values[1])   -- before the first point
+        assert.is_nil(values[20])  -- t = 19
+        assert.are.equal(1, values[21]) -- t = 20
+        assert.are.equal(1, values[50]) -- t = 49
+        assert.are.equal(5, values[51]) -- t = 50: the peak, not averaged away
+        assert.are.equal(2, values[52])
+        assert.are.equal(2, values[101]) -- held to the end
+    end)
+
+    it("draws nothing without points", function()
+        assert.are.same({}, HAHistory.steps({}, 0, 100, 101))
+    end)
+end)
+
 describe("HAHistory.smooth", function()
     it("averages a jagged series into a curve that stays between its averages", function()
         local points = {}

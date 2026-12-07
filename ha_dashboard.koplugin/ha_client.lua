@@ -216,6 +216,34 @@ function HAClient:getHistory(entity_ids, start_time, end_time)
     end)
 end
 
+--- A calendar's events between two moments (Home Assistant's calendar API), as
+--- Home Assistant sends them: { summary, start, end, description, location },
+--- start and end each { dateTime = "2026-12-01T10:00:00+01:00" } or, for an
+--- event lasting whole days, { date = "2026-12-01" } (the end day not included).
+---@param entity_id string "A calendar entity, e.g. calendar.family"
+---@param start_time number "Seconds since 1970 (UTC)"
+---@param end_time number "Seconds since 1970 (UTC)"
+---@return table|nil "The events"
+---@return string|nil "Error message if the request fails"
+function HAClient:getCalendarEvents(entity_id, start_time, end_time)
+    local function iso(seconds)
+        return socket_url.escape(os.date("!%Y-%m-%dT%H:%M:%S", seconds) .. "+00:00")
+    end
+    -- An entity ID needs no escaping (letters, digits, _ and one dot), as in getHistory.
+    local path = string.format("/api/calendars/%s?start=%s&end=%s", entity_id, iso(start_time), iso(end_time))
+    logger.dbg("HAClient: Getting events of", entity_id)
+    local status, body = self:_request("GET", path, true)
+    return self:_handleResponse(status, body, function(data)
+        local events = {}
+        for _, event in ipairs(type(data) == "table" and data or {}) do
+            if type(event) == "table" then
+                table.insert(events, event)
+            end
+        end
+        return events
+    end)
+end
+
 --- An image, e.g. a picture card's (/local/...) or a camera's snapshot
 --- (an entity's entity_picture). Only a path on Home Assistant gets the token;
 --- other addresses are asked without. The address isn't logged: an entity's
@@ -328,6 +356,21 @@ function HAClient:getEntityDisplay()
         return nil, err or "no entities in the answer"
     end
     return result.entities
+end
+
+--- The language and region settings of the token's user, as Home Assistant's
+--- profile page keeps them (WebSocket API frontend/get_user_data, key
+--- "language"): { language, number_format, time_format, date_format,
+--- first_weekday, time_zone }; empty when the user never changed them.
+---@return table|nil
+---@return string|nil "What went wrong, for the log"
+function HAClient:getLocalePreferences()
+    local result, err = HAWebSocket.command(self.base_url, self.token,
+        { type = "frontend/get_user_data", key = "language" })
+    if type(result) ~= "table" then
+        return nil, err or "no answer"
+    end
+    return type(result.value) == "table" and result.value or {}
 end
 
 --- The ID of the Home Assistant user the token belongs to (WebSocket API auth/current_user).

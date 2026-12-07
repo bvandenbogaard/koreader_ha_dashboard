@@ -1,5 +1,55 @@
 local HAUtil = require("ha_util")
 
+describe("HAUtil.firstWeekday", function()
+    it("follows the user's first day of the week in Home Assistant", function()
+        assert.are.equal(2, HAUtil.firstWeekday({ first_weekday = "monday", language = "en" }))
+        assert.are.equal(1, HAUtil.firstWeekday({ first_weekday = "sunday", language = "nl" }))
+        assert.are.equal(7, HAUtil.firstWeekday({ first_weekday = "saturday" }))
+    end)
+
+    it("with the language setting, takes the day usual for the language and region", function()
+        local function by(language) return HAUtil.firstWeekday({ first_weekday = "language", language = language }) end
+        assert.are.equal(1, by("en"))       -- as en-US
+        assert.are.equal(2, by("en-GB"))
+        assert.are.equal(2, by("nl"))
+        assert.are.equal(1, by("pt-BR"))
+        assert.are.equal(1, by("pt"))       -- as Brazil
+        assert.are.equal(1, by("zh-Hant"))  -- Taiwan
+        assert.are.equal(7, by("ar"))       -- as Egypt
+    end)
+
+    it("without settings (never changed, or not fetched yet), goes by KOReader's language", function()
+        assert.are.equal(2, HAUtil.firstWeekday(nil, "de"))
+        assert.are.equal(1, HAUtil.firstWeekday({}, "en"))
+        assert.are.equal(1, HAUtil.firstWeekday({ first_weekday = "language" }, "ja"))
+    end)
+end)
+
+describe("HAUtil.twelveHourClock", function()
+    it("follows the user's time format in Home Assistant", function()
+        assert.is_true(HAUtil.twelveHourClock({ time_format = "12", language = "nl" }))
+        assert.is_false(HAUtil.twelveHourClock({ time_format = "24", language = "en" }))
+        assert.is_true(HAUtil.twelveHourClock({ time_format = "system" }, "nl", true))
+        assert.is_false(HAUtil.twelveHourClock({ time_format = "system" }, "en", false))
+    end)
+
+    it("with the language setting, takes the clock usual for the language and region", function()
+        assert.is_true(HAUtil.twelveHourClock({ time_format = "language", language = "en" }))
+        assert.is_false(HAUtil.twelveHourClock({ time_format = "language", language = "en-GB" }))
+        assert.is_false(HAUtil.twelveHourClock({ time_format = "language", language = "nl" }))
+        assert.is_false(HAUtil.twelveHourClock({ time_format = "language", language = "fr-CA" }))
+        assert.is_true(HAUtil.twelveHourClock({}, "ko"))
+    end)
+end)
+
+describe("HAUtil.clockText", function()
+    it("shows a time with a 24- or 12-hour clock", function()
+        local t = os.time { year = 2026, month = 12, day = 1, hour = 14, min = 5 }
+        assert.are.equal("14:05", HAUtil.clockText(t, false))
+        assert.are.equal("2:05 PM", HAUtil.clockText(t, true))
+    end)
+end)
+
 describe("HAUtil.entityName", function()
     it("uses the friendly name", function()
         assert.are.equal("Living room", HAUtil.entityName({

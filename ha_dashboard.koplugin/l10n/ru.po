@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
+#: _meta.lua:12 ha_dashboard_dialog.lua:143 main.lua:69
 msgid "Home Assistant Dashboard"
 msgstr "Панель Home Assistant"
 
@@ -16,7 +16,7 @@ msgstr "Панель Home Assistant"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "Плагин для KOReader, позволяющий управлять устройствами, подключёнными к Home Assistant."
 
-#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:505 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "Неверный ответ"
 
@@ -40,59 +40,75 @@ msgstr "Запрос не выполнен, статус %1"
 msgid "Host response was not OK, check your URL"
 msgstr "Ответ сервера некорректен, проверьте URL"
 
-#: ha_client.lua:478
+#: ha_client.lua:521
 msgid "Couldn't create a token: %1"
 msgstr "Не удалось создать токен: %1"
 
-#: ha_dashboard_dialog.lua:292
+#: ha_dashboard_dialog.lua:300
 msgid "Loading…"
 msgstr "Загрузка…"
 
-#: ha_dashboard_dialog.lua:318
+#: ha_dashboard_dialog.lua:328 ha_dashboard_dialog.lua:1070
+msgid "Calendar"
+msgstr "Календарь"
+
+#: ha_dashboard_dialog.lua:336
 msgid "Couldn't load the dashboard: %1"
 msgstr "Не удалось загрузить панель: %1"
 
-#: ha_dashboard_dialog.lua:321
+#: ha_dashboard_dialog.lua:339
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "Home Assistant создаёт эту панель сам, поэтому на ней нет карточек для показа. Возьмите управление ею в Home Assistant или выберите другую панель через значок меню."
 
-#: ha_dashboard_dialog.lua:325
+#: ha_dashboard_dialog.lua:343
 msgid "This dashboard has no views yet."
 msgstr "На этой панели ещё нет вкладок."
 
-#: ha_dashboard_dialog.lua:398
+#: ha_dashboard_dialog.lua:416
 msgid "Cards on this view the reader can't show: %1"
 msgstr "Карточки этой вкладки, которые читалка не может показать: %1"
 
-#: ha_dashboard_dialog.lua:417
+#: ha_dashboard_dialog.lua:435
 msgid "HA Dashboard offline: %1"
 msgstr "Панель HA не в сети: %1"
 
-#: ha_dashboard_dialog.lua:709
+#: ha_dashboard_dialog.lua:621 ha_dashboard_dialog.lua:834
+msgid "Calendars"
+msgstr "Календари"
+
+#: ha_dashboard_dialog.lua:640
+msgid "All day"
+msgstr "Весь день"
+
+#: ha_dashboard_dialog.lua:660
+msgid "No events"
+msgstr "Нет событий"
+
+#: ha_dashboard_dialog.lua:968
 msgid "Run the action of %1?"
 msgstr "Выполнить действие %1?"
 
-#: ha_dashboard_dialog.lua:731
+#: ha_dashboard_dialog.lua:990
 msgid "Couldn't run %1: %2"
 msgstr "Не удалось выполнить %1: %2"
 
-#: ha_dashboard_dialog.lua:776
+#: ha_dashboard_dialog.lua:1044
 msgid "Other dashboard…"
 msgstr "Другая панель…"
 
-#: ha_dashboard_dialog.lua:794
+#: ha_dashboard_dialog.lua:1062
 msgid "Couldn't load the dashboards: %1"
 msgstr "Не удалось загрузить панели: %1"
 
-#: ha_dashboard_dialog.lua:802
+#: ha_dashboard_dialog.lua:1070
 msgid "Overview"
 msgstr "Обзор"
 
-#: ha_dashboard_dialog.lua:813
+#: ha_dashboard_dialog.lua:1081
 msgid "Dashboard"
 msgstr "Панель"
 
-#: ha_dashboard_dialog.lua:955
+#: ha_dashboard_dialog.lua:1225
 msgid "Last changed"
 msgstr "Последнее изменение"
 
@@ -152,7 +168,7 @@ msgstr "Неверный код, попробуйте ещё раз"
 msgid "Two-factor authentication code"
 msgstr "Код двухфакторной аутентификации"
 
-#: ha_settings_dialog.lua:39 main.lua:72
+#: ha_settings_dialog.lua:39 main.lua:74
 msgid "Home Assistant Dashboard settings"
 msgstr "Настройки панели Home Assistant"
 
@@ -188,11 +204,11 @@ msgstr ""
 "Проверка не пройдена: %1\n"
 "Всё равно использовать настройки?"
 
-#: ha_util.lua:178
+#: ha_util.lua:263
 msgid "Unavailable"
 msgstr "Недоступно"
 
-#: main.lua:209
+#: main.lua:219
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,7 +216,7 @@ msgstr ""
 "Добро пожаловать в панель Home Assistant!\n"
 "Укажите URL и токен Home Assistant в настройках."
 
-#: main.lua:211
+#: main.lua:221
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
@@ -208,6 +224,6 @@ msgstr ""
 "Добро пожаловать в панель Home Assistant!\n"
 "Подтвердите URL и токен Home Assistant в настройках."
 
-#: moreinfo.lua:169
+#: moreinfo.lua:173
 msgid "Attributes"
 msgstr "Атрибуты"

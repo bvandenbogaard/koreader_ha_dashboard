@@ -41,6 +41,10 @@ and some controls for testing, which the real Home Assistant doesn't have:
     POST /mock/reset                put every entity back in its starting state
     POST /mock/outage/on            the API answers 503 from now on, as when
     POST /mock/outage/off           Home Assistant restarts; and back again
+    POST /mock/user_data/<key>      set the demo user's frontend data (a JSON
+                                    body), e.g. key "language" with
+                                    {"language": "nl", "first_weekday": "monday",
+                                    "time_format": "24"}, as the profile page does
 
 Python 3 only, no packages. Run it where KOReader can reach it, e.g. in WSL:
 
@@ -60,7 +64,7 @@ import struct
 import sys
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -92,6 +96,9 @@ class MockHome:
 
     def reset(self):
         stamp = now_iso()
+        # The user's frontend data (frontend/get_user_data): none until set, as for
+        # a user who never changed the profile's language and region settings.
+        self.user_data = {}
         self.states = {}
         for entity in copy.deepcopy(self.start_states):
             entity.update(last_changed=stamp, last_updated=stamp,
@@ -123,9 +130,12 @@ class MockHome:
         return entries
 
     def panels(self):
-        """The frontend panels (WebSocket get_panels): one per dashboard, plus a map."""
+        """The frontend panels (WebSocket get_panels): one per dashboard, plus a map and
+        the calendar page (whose title the frontend translates)."""
         panels = {"map": {"component_name": "map", "url_path": "map", "title": "Map", "icon": "mdi:map",
-                          "config": None, "require_admin": False}}
+                          "config": None, "require_admin": False},
+                  "calendar": {"component_name": "calendar", "url_path": "calendar", "title": "calendar",
+                               "icon": "mdi:calendar", "config": None, "require_admin": False}}
         for url_path, config in self.dashboards.items():
             default = url_path == "lovelace"
             panels[url_path] = {"component_name": "lovelace", "url_path": url_path,
@@ -179,6 +189,54 @@ class MockHome:
             states[0] = {"entity_id": entity_id, **states[0], "attributes": {}}
             result.append(states)
         return result
+
+    def calendar_events(self, entity_id, start, end):
+        """/api/calendars/<entity_id>: made-up events between start and end, in the
+        local time zone, as Home Assistant sends them: a timed event's start and end
+        as {"dateTime"}, a whole day's as {"date"} (the end day not included)."""
+        if entity_id not in self.states or not entity_id.startswith("calendar."):
+            return None
+        local = datetime.now().astimezone().tzinfo
+        start_t = datetime.fromisoformat(start).astimezone(local) if start else datetime.now(local)
+        end_t = datetime.fromisoformat(end).astimezone(local) if end else start_t + timedelta(days=42)
+        today = datetime.now(local).date()
+        events = []
+
+        def timed(day, h0, m0, h1, m1, summary, **extra):
+            begin = datetime(day.year, day.month, day.day, h0, m0, tzinfo=local)
+            finish = datetime(day.year, day.month, day.day, h1, m1, tzinfo=local)
+            events.append({"summary": summary, "start": {"dateTime": begin.isoformat()},
+                           "end": {"dateTime": finish.isoformat()}, **extra})
+
+        def whole(day, days, summary, **extra):
+            events.append({"summary": summary, "start": {"date": day.isoformat()},
+                           "end": {"date": (day + timedelta(days=days)).isoformat()}, **extra})
+
+        day = start_t.date()
+        while day < end_t.date() + timedelta(days=1):
+            weekday = day.weekday()  # Monday is 0
+            if entity_id == "calendar.family":
+                if weekday == 2:
+                    timed(day, 18, 30, 19, 30, "Football practice", location="Sports park")
+                if weekday == 4 and day.isocalendar()[1] % 2 == 0:
+                    timed(day, 19, 0, 22, 0, "Dinner with Sam")
+                if day.day == 10:
+                    timed(day, 10, 15, 11, 0, "Dentist", location="Main Street 12")
+                if day.day == 14:
+                    whole(day, 1, "Alex's birthday")
+                if day.day == 22:
+                    whole(day, 5, "Holiday", description="Cabin in the woods")
+                if day == today:
+                    timed(day, 8, 0, 8, 30, "School run")
+                    timed(day, 16, 0, 16, 45, "Piano lesson")
+                    timed(day, 19, 30, 20, 0, "Call grandma")
+            elif entity_id == "calendar.bins":
+                if weekday == 0:
+                    whole(day, 1, "Paper bin")
+                if weekday == 3 and day.isocalendar()[1] % 2 == 1:
+                    whole(day, 1, "Green bin")
+            day += timedelta(days=1)
+        return events
 
     def statistics(self, entity_ids, start, end, period, types):
         """recorder/statistics_during_period: the made-up history averaged per period,
@@ -534,6 +592,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
                                "result": {"id": "mock-user", "name": "Demo", "is_owner": True, "is_admin": True,
                                           "credentials": [], "mfa_modules": []}})
+            elif msg.get("type") == "frontend/get_user_data":
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
+                               "result": {"value": self.home.user_data.get(msg.get("key"))}})
+            elif msg.get("type") == "frontend/set_user_data":
+                self.home.user_data[msg.get("key")] = msg.get("value")
+                self._ws_send({"id": msg.get("id"), "type": "result", "success": True, "result": None})
             elif msg.get("type") == "get_panels":
                 self._ws_send({"id": msg.get("id"), "type": "result", "success": True,
                                "result": self.home.panels()})
@@ -594,6 +658,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, list(self.home.states.values()))
             elif path == "/api/services":
                 self._send(200, self.home.services_response())
+            elif path.startswith("/api/calendars/"):
+                query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                entity_id = urllib.parse.unquote(path[len("/api/calendars/"):])
+                events = self.home.calendar_events(entity_id, (query.get("start") or [None])[0],
+                                                   (query.get("end") or [None])[0])
+                if events is None:
+                    return self._send(404, {"message": "Entity not found"})
+                self._send(200, events)
             elif path.startswith("/api/history/period"):
                 query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "",
                                               keep_blank_values=True)
@@ -617,6 +689,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/mock/reset":
             self.home.reset()
             return self._send(200, {"message": "Reset."})
+        if path.startswith("/mock/user_data/"):
+            self.home.user_data[path[len("/mock/user_data/"):]] = json.loads(raw or b"null")
+            return self._send(200, {"message": "Set."})
         if path in ("/mock/outage/on", "/mock/outage/off"):
             self.home.outage = path.endswith("/on")
             return self._send(200, {"outage": self.home.outage})

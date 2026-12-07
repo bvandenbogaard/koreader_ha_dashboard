@@ -9,11 +9,13 @@ history graph card); a tile with `picture` is only its picture, reaching its
 edges, as tall as the picture is for its width (a picture card); one with
 `thermostat` is a thermostat card's dial, and one with `media` a media control
 card: what's playing with its artwork on the right, the controls under it and a
-progress bar at the bottom.
+progress bar at the bottom; one with `calendar` a calendar card's month (see
+CalendarWidget).
 Used by TileGridMenu, which also asks it how tall rows are to cut pages.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
+local CalendarWidget = require("calendarwidget")
 local Drawing = require("drawing")
 local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
@@ -138,11 +140,13 @@ function TileGrid:getSensorHeaderHeight()
     return self.sensor_header_height
 end
 
---- How tall a sensor's graph inside its tile is: as tall as a tile again, as
---- Home Assistant's sensor card gives its graph about half the card.
+--- How tall a sensor card's graph is for its width: as Home Assistant's, five
+--- times as wide as high, but at most most of the card, as it's drawn behind
+--- the name and value along the card's bottom.
+---@param width number
 ---@return number
-function TileGrid:getGraphHeight()
-    return self:getTileHeight(false)
+function TileGrid:getGraphHeight(width)
+    return math.min(math.floor(width / 5 + 0.5), math.floor(self:getGraphTileHeight() * 0.7))
 end
 
 --- How tall a tile with only a graph (a history graph card) is: three tiles and
@@ -222,10 +226,11 @@ function TileGrid:features(tile, width)
     return HorizontalGroup:new { HorizontalSpan:new { width = SPACING }, group }
 end
 
---- How tall a tile with a graph is: its sensor-card top and the graph inside it.
+--- How tall a tile with a graph is: its sensor-card top, and a little room
+--- under the value where only the graph is, as in Home Assistant's sensor card.
 ---@return number
 function TileGrid:getGraphTileHeight()
-    return self:getSensorHeaderHeight() + self:getGraphHeight()
+    return self:getSensorHeaderHeight() + math.floor(self:getTileHeight(false) / 2)
 end
 
 --- How tall a picture tile is, frame included: its picture's height for the
@@ -245,6 +250,15 @@ end
 function TileGrid:getThermostatTileHeight(tile)
     local frame = 2 * (Size.border.button + Size.margin.button)
     return ThermostatWidget.heightFor(self:getTileWidth(TileLayout.span(tile)) - frame) + frame
+end
+
+--- How tall a calendar tile is, frame included: its month, at most 4/5 of the screen.
+---@param tile table
+---@return number
+function TileGrid:getCalendarTileHeight(tile)
+    local frame = 2 * (Size.border.button + Size.margin.button)
+    local height = CalendarWidget.heightFor(self:getTileWidth(TileLayout.span(tile)) - frame, tile.top_text ~= nil)
+    return math.min(height + frame, math.floor(Screen:getHeight() * 4 / 5))
 end
 
 --- A media control tile's texts: the player's name small, the title bold and
@@ -351,7 +365,7 @@ function TileGrid:getTilesHeight(row)
     local height = 0
     for _, tile in ipairs(row.tiles) do
         if not tile.graph_card and not tile.graph and not tile.picture and not tile.thermostat
-            and not tile.media then
+            and not tile.media and not tile.calendar then
             height = math.max(height, self:getTileHeight(isVertical(tile)))
         end
     end
@@ -378,6 +392,8 @@ function TileGrid:getRowHeight(row)
             height = math.max(height, self:getPictureTileHeight(tile))
         elseif tile.thermostat then
             height = math.max(height, self:getThermostatTileHeight(tile))
+        elseif tile.calendar then
+            height = math.max(height, self:getCalendarTileHeight(tile))
         elseif tile.media then
             height = math.max(height, self:getMediaTileHeight(tile))
         elseif tile.graph then
@@ -532,6 +548,28 @@ function TileGrid:buildGrid()
                         width = tile_width,
                         show_parent = self.show_parent,
                     }
+                elseif tile.calendar then
+                    local frame = 2 * (Size.border.button + Size.margin.button)
+                    local month = tile.calendar
+                    widget = IconTextButton:new {
+                        cover = CalendarWidget:new {
+                            width = tile_width - frame,
+                            height = self:getCalendarTileHeight(tile) - frame,
+                            title = tile.top_text,
+                            month_label = month.month_label,
+                            today_label = month.today_label,
+                            weekdays = month.weekdays,
+                            days = month.days,
+                            on_day = month.on_day,
+                            on_today = month.on_today,
+                            on_prev = month.on_prev,
+                            on_next = month.on_next,
+                            on_pick = month.on_pick,
+                            pick_label = month.pick_label,
+                        },
+                        width = tile_width,
+                        show_parent = self.show_parent,
+                    }
                 elseif tile.picture then
                     local frame = 2 * (Size.border.button + Size.margin.button)
                     widget = IconTextButton:new {
@@ -551,8 +589,8 @@ function TileGrid:buildGrid()
                         show_parent = self.show_parent,
                     }
                 else
-                    -- A sensor's graph goes inside its tile, under the name and value,
-                    -- without scales, as in Home Assistant's sensor card.
+                    -- A sensor's graph goes inside its tile, along the bottom behind the
+                    -- name and value, without scales, as in Home Assistant's sensor card.
                     -- Its features too, at the bottom, as in Home Assistant's tile card.
                     local frame_size = 2 * (Size.border.button + Size.padding.button + Size.margin.button)
                     -- A graph reaches the tile's sides and bottom, inside its border, as in Home Assistant.
@@ -563,7 +601,7 @@ function TileGrid:buildGrid()
                             bare = true,
                             corner_radius = Size.radius.button - Size.border.button,
                             width = edge_width,
-                            height = self:getGraphHeight(),
+                            height = self:getGraphHeight(edge_width),
                             series = tile.graph.series,
                             t0 = tile.graph.t0,
                             t1 = tile.graph.t1,
@@ -572,10 +610,6 @@ function TileGrid:buildGrid()
                         }
                     end
                     local features = self:features(tile, graph and edge_width or tile_width - frame_size)
-                    local below = graph or features
-                    if graph and features then
-                        below = VerticalGroup:new { align = "left", graph, features }
-                    end
                     widget = VerticalGroup:new {
                         align = "left",
                         IconTextButton:new {
@@ -594,7 +628,10 @@ function TileGrid:buildGrid()
                             icon_circle = tile.icon_circle,
                             width = tile_width,
                             height = (graph and self:getGraphTileHeight() or tiles_height) + self:getBelowHeight(tile),
-                            below = below,
+                            -- The graph along the bottom behind the name and value, as in
+                            -- Home Assistant's sensor card; features under it all.
+                            behind = graph,
+                            below = features,
                             below_to_edge = graph ~= nil,
                             show_parent = self.show_parent,
                         },

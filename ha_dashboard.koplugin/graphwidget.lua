@@ -2,10 +2,11 @@
 A line graph of sensor values over time, drawn straight onto the screen buffer
 (KOReader has no chart widget), as Home Assistant's graphs: round values on the
 left, each with a light line across, round hours or days below (see
-HAHistory.valueTicks and timeTicks), and a smooth 2-pixel line per series
-(HAHistory.smooth), solid, dashed or dotted to tell them apart on a grayscale
-screen. With `legend`, the series' names below, each after a sample of its line. With `bare`, as a sensor card's
-graph: only the line with the area under it shaded.
+HAHistory.valueTicks and timeTicks), and a 2-pixel line per series, each value
+held until the next one as in Home Assistant's history graph (HAHistory.steps),
+solid, dashed or dotted to tell them apart on a grayscale screen. With `legend`,
+the series' names below, each after a sample of its line. With `bare`, as a
+sensor card's graph: only a smooth line (HAHistory.smooth) with the area under it shaded.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
@@ -71,7 +72,7 @@ local function drawLine(bb, x0, y0, x1, y1, style, thickness)
     end
 end
 
---- Draw a series' smooth line (values per column, see HAHistory.smooth) over
+--- Draw a series' line (values per column, see HAHistory.smooth and steps) over
 --- `columns` pixels from `left`, a value's top at yOf(v); nothing where
 --- `clip(px, py)` says no.
 local function drawCurve(bb, values, left, columns, yOf, style, thickness, clip)
@@ -197,7 +198,7 @@ function GraphWidget:paintTo(bb, x, y)
         end
         for i, one in ipairs(series) do
             local columns = right - left - thickness
-            drawCurve(bb, HAHistory.smooth(one.points or {}, self.t0, self.t1, columns), left, columns, yOf,
+            drawCurve(bb, HAHistory.steps(one.points or {}, self.t0, self.t1, columns), left, columns, yOf,
                 STYLES[(i - 1) % #STYLES + 1], thickness)
         end
     end

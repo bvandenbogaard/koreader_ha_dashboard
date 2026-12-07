@@ -8,7 +8,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: _meta.lua:12 ha_dashboard_dialog.lua:135 main.lua:67
+#: _meta.lua:12 ha_dashboard_dialog.lua:143 main.lua:69
 msgid "Home Assistant Dashboard"
 msgstr "Home Assistant 仪表盘"
 
@@ -16,7 +16,7 @@ msgstr "Home Assistant 仪表盘"
 msgid "A plugin for KOReader that allows you to control devices connected to Home Assistant."
 msgstr "一款 KOReader 插件，可让你控制连接到 Home Assistant 的设备。"
 
-#: ha_client.lua:108 ha_client.lua:462 ha_login_dialog.lua:148 ha_login_dialog.lua:161
+#: ha_client.lua:108 ha_client.lua:505 ha_login_dialog.lua:148 ha_login_dialog.lua:161
 msgid "Invalid response"
 msgstr "无效的响应"
 
@@ -40,59 +40,75 @@ msgstr "请求失败，状态码 %1"
 msgid "Host response was not OK, check your URL"
 msgstr "主机响应异常，请检查你的 URL"
 
-#: ha_client.lua:478
+#: ha_client.lua:521
 msgid "Couldn't create a token: %1"
 msgstr "无法创建令牌：%1"
 
-#: ha_dashboard_dialog.lua:292
+#: ha_dashboard_dialog.lua:300
 msgid "Loading…"
 msgstr "正在加载…"
 
-#: ha_dashboard_dialog.lua:318
+#: ha_dashboard_dialog.lua:328 ha_dashboard_dialog.lua:1070
+msgid "Calendar"
+msgstr "日历"
+
+#: ha_dashboard_dialog.lua:336
 msgid "Couldn't load the dashboard: %1"
 msgstr "无法加载仪表盘：%1"
 
-#: ha_dashboard_dialog.lua:321
+#: ha_dashboard_dialog.lua:339
 msgid "Home Assistant makes this dashboard by itself, so it has no cards to show. Take control of it in Home Assistant, or choose another dashboard with the menu icon."
 msgstr "此仪表盘由 Home Assistant 自动生成，因此没有可显示的卡片。请在 Home Assistant 中接管控制，或通过菜单图标选择其他仪表盘。"
 
-#: ha_dashboard_dialog.lua:325
+#: ha_dashboard_dialog.lua:343
 msgid "This dashboard has no views yet."
 msgstr "此仪表盘还没有视图。"
 
-#: ha_dashboard_dialog.lua:398
+#: ha_dashboard_dialog.lua:416
 msgid "Cards on this view the reader can't show: %1"
 msgstr "此视图中阅读器无法显示的卡片：%1"
 
-#: ha_dashboard_dialog.lua:417
+#: ha_dashboard_dialog.lua:435
 msgid "HA Dashboard offline: %1"
 msgstr "HA 仪表盘离线：%1"
 
-#: ha_dashboard_dialog.lua:709
+#: ha_dashboard_dialog.lua:621 ha_dashboard_dialog.lua:834
+msgid "Calendars"
+msgstr "日历"
+
+#: ha_dashboard_dialog.lua:640
+msgid "All day"
+msgstr "全天"
+
+#: ha_dashboard_dialog.lua:660
+msgid "No events"
+msgstr "没有日程"
+
+#: ha_dashboard_dialog.lua:968
 msgid "Run the action of %1?"
 msgstr "执行 %1 的操作？"
 
-#: ha_dashboard_dialog.lua:731
+#: ha_dashboard_dialog.lua:990
 msgid "Couldn't run %1: %2"
 msgstr "无法运行 %1：%2"
 
-#: ha_dashboard_dialog.lua:776
+#: ha_dashboard_dialog.lua:1044
 msgid "Other dashboard…"
 msgstr "其他仪表盘…"
 
-#: ha_dashboard_dialog.lua:794
+#: ha_dashboard_dialog.lua:1062
 msgid "Couldn't load the dashboards: %1"
 msgstr "无法加载仪表盘列表：%1"
 
-#: ha_dashboard_dialog.lua:802
+#: ha_dashboard_dialog.lua:1070
 msgid "Overview"
 msgstr "概览"
 
-#: ha_dashboard_dialog.lua:813
+#: ha_dashboard_dialog.lua:1081
 msgid "Dashboard"
 msgstr "仪表盘"
 
-#: ha_dashboard_dialog.lua:955
+#: ha_dashboard_dialog.lua:1225
 msgid "Last changed"
 msgstr "上次更改"
 
@@ -152,7 +168,7 @@ msgstr "验证码错误，请重试"
 msgid "Two-factor authentication code"
 msgstr "双重验证码"
 
-#: ha_settings_dialog.lua:39 main.lua:72
+#: ha_settings_dialog.lua:39 main.lua:74
 msgid "Home Assistant Dashboard settings"
 msgstr "Home Assistant 仪表盘设置"
 
@@ -188,11 +204,11 @@ msgstr ""
 "测试失败：%1\n"
 "仍要使用这些设置吗？"
 
-#: ha_util.lua:178
+#: ha_util.lua:263
 msgid "Unavailable"
 msgstr "不可用"
 
-#: main.lua:209
+#: main.lua:219
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please set your Home Assistant URL and token in the settings dialog."
@@ -200,7 +216,7 @@ msgstr ""
 "欢迎使用 Home Assistant 仪表盘！\n"
 "请在设置中填写 Home Assistant 的 URL 和令牌。"
 
-#: main.lua:211
+#: main.lua:221
 msgid ""
 "Welcome to the Home Assistant Dashboard!\n"
 "Please confirm your Home Assistant URL and token in the settings dialog."
@@ -208,6 +224,6 @@ msgstr ""
 "欢迎使用 Home Assistant 仪表盘！\n"
 "请在设置中确认 Home Assistant 的 URL 和令牌。"
 
-#: moreinfo.lua:169
+#: moreinfo.lua:173
 msgid "Attributes"
 msgstr "属性"

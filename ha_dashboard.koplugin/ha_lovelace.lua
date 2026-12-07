@@ -21,6 +21,8 @@ reader shows the cards it can and counts the rest:
                                       call-service) become buttons too; a
                                       picture glance card with a picture is one
                                       tile: its entities are icons on it
+  calendar                            one wide tile with a month of its
+                                      calendars' events, see HACalendar
   history-graph, statistics-graph     one wide tile with a graph of its numeric
                                       entities (a sensor card with graph: line
                                       also gets one, inside its tile)
@@ -69,6 +71,9 @@ Only plain data comes out, so the result can be saved with the settings:
               is { name = its title, history = { entities = { { entity_id,
               name } }, hours, legend }, span }, and a statistics graph card
               the same with history.statistics = { days, period, stat }; a
+              calendar card is { name = its title, calendar = { entities =
+              { entity_id, ... } }, span } (Home Assistant's Calendar page
+              is { calendar = { all = true }, span }: every calendar); a
               button without an entity has no entity_id, but always a name (also
               when hidden: confirmations use it); span is its width in columns
               of 12; vertical puts its icon above its name
@@ -147,6 +152,9 @@ function HALovelace.dashboards(panels)
                 url_path = panel.url_path,
                 title = type(panel.title) == "string" and panel.title or nil,
             })
+        elseif type(panel) == "table" and panel.component_name == "calendar" then
+            -- Home Assistant's Calendar page, in its sidebar: all calendars in a month.
+            table.insert(dashboards, { url_path = HALovelace.CALENDAR_PANEL, calendar = true })
         end
     end
     table.sort(dashboards, function(a, b)
@@ -157,6 +165,10 @@ function HALovelace.dashboards(panels)
     end)
     return dashboards
 end
+
+-- The url_path the reader uses for Home Assistant's Calendar page. A dashboard's
+-- own url_path always has a hyphen in it, so it can't be the same.
+HALovelace.CALENDAR_PANEL = "calendar"
 
 --- Whether Home Assistant generates the dashboard itself ("strategy"): then it has no cards to show.
 ---@param config table "lovelace/config result"
@@ -659,6 +671,20 @@ local function addCard(card, out, ctx)
             local limits = type(card.limits) == "table" and card.limits or {}
             tile.graph = { hours = hours, points = math.max(10, math.floor(hours * (card.detail == 2 and 6 or 1))),
                 limits = { min = tonumber(limits.min), max = tonumber(limits.max) } }
+        end
+    elseif kind == "calendar" then
+        -- A month of its calendars' events: as wide as the section, as in Home Assistant.
+        local ids = {}
+        for _, entry in ipairs(type(card.entities) == "table" and card.entities or {}) do
+            local entity_id = type(entry) == "table" and entry.entity or entry
+            if type(entity_id) == "string" and HAUtil.domainOf(entity_id) == "calendar" then
+                table.insert(ids, entity_id)
+            end
+        end
+        if #ids > 0 then
+            addTile(out, { name = plainName(card.title), calendar = { entities = ids } },
+                spanOf(card, ctx, HALovelace.COLUMNS))
+            return 0
         end
     elseif kind == "history-graph" or kind == "statistics-graph" then
         -- One graph for its entities (the numeric ones are drawn, see the dashboard).

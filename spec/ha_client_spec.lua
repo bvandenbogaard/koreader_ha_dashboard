@@ -67,6 +67,21 @@ describe("HAClient", function()
         assert.truthy(url:find("&minimal_response&no_attributes", 1, true))
     end)
 
+    it("asks for a calendar's events between two moments, and returns them", function()
+        http.respond = function() return 200, [[{
+            { summary = "Dentist", start = { dateTime = "2026-12-10T10:15:00+01:00" },
+              ["end"] = { dateTime = "2026-12-10T11:00:00+01:00" } },
+            { summary = "Holiday", start = { date = "2026-12-22" }, ["end"] = { date = "2026-12-27" } },
+        }]] end
+        local events = client:getCalendarEvents("calendar.family", 1796000000, 1796034031)
+        assert.are.equal(2, #events)
+        assert.are.equal("Dentist", events[1].summary)
+        local url = require("socket.url").unescape(http.requests[1].url)
+        assert.truthy(url:find("/api/calendars/calendar.family?start=2026-11-30T00:53:20+00:00"
+            .. "&end=2026-11-30T10:20:31+00:00", 1, true))
+        assert.are.equal("Bearer secret", http.requests[1].headers["Authorization"])
+    end)
+
     it("returns the states by entity ID", function()
         http.respond = function() return 200, '{ { entity_id = "light.a", state = "on" }, { entity_id = "light.b" } }' end
         local states = client:getAllStates()

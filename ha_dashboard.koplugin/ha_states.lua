@@ -74,6 +74,7 @@ function HAStates:_load()
     self.translations = type(saved.translations) == "table" and saved.translations or {}
     self.display = type(saved.display) == "table" and saved.display or {} -- entity ID -> { tk, pl, dp }
     self.temperature_unit = type(saved.temperature_unit) == "string" and saved.temperature_unit or self.temperature_unit
+    self.locale = type(saved.locale) == "table" and saved.locale or self.locale
     self.fresh = {} -- integrations whose translations were asked for this session
 end
 
@@ -90,7 +91,7 @@ function HAStates:_save()
     local file = io.open(self.cache_path, "w")
     if file then
         file:write(json.encode({ translations = self.translations, display = self.display,
-            temperature_unit = self.temperature_unit }))
+            temperature_unit = self.temperature_unit, locale = self.locale }))
         file:close()
     end
 end
@@ -129,6 +130,17 @@ function HAStates:prepare(entity_ids)
             self.temperature_unit = unit
         else
             logger.warn("HAStates: couldn't get the temperature unit:", err)
+        end
+    end
+
+    if not self.locale_fetched and self.client.getLocalePreferences then
+        local locale, err = self.client:getLocalePreferences()
+        if locale then
+            self.locale_fetched = true
+            self.locale = locale
+            changed = true
+        else
+            logger.warn("HAStates: couldn't get the language and region settings:", err)
         end
     end
 
@@ -187,6 +199,21 @@ end
 
 --- Home Assistant's unit for temperatures (°C until known).
 ---@return string
+--- The day weeks start on for the token's user (see HAUtil.firstWeekday).
+---@return number "As os.date's wday: 1 for Sunday, 2 for Monday, ..."
+function HAStates:firstWeekday()
+    self:_load()
+    return HAUtil.firstWeekday(self.locale, self:language())
+end
+
+--- Whether the token's user wants a 12-hour clock (see HAUtil.twelveHourClock).
+---@return boolean
+function HAStates:twelveHourClock()
+    self:_load()
+    local system = G_reader_settings ~= nil and G_reader_settings:isTrue("twelve_hour_clock")
+    return HAUtil.twelveHourClock(self.locale, self:language(), system)
+end
+
 function HAStates:temperatureUnit()
     self:_load()
     return self.temperature_unit or "°C"

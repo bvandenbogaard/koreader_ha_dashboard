@@ -216,6 +216,31 @@ function HAHistory.smooth(points, t0, t1, columns, buckets)
     return values
 end
 
+--- A series as Home Assistant's history graph draws it, without averaging or
+--- curving: each value held until the next one (steps), the last one up to the
+--- end of the graph.
+---@param points table "{ { t, v } }, in order of time"
+---@param t0 number "Start of the graph, seconds since 1970"
+---@param t1 number "End"
+---@param columns number "Width of the graph in pixels"
+---@return table "The value per column (1 to columns), nil before the series' first point"
+function HAHistory.steps(points, t0, t1, columns)
+    local values = {}
+    if #points == 0 or columns < 1 then
+        return values
+    end
+    local span = math.max(1, t1 - t0)
+    local k = 0 -- the last point at or before the column's time
+    for column = 1, columns do
+        local t = t0 + span * (column - 1) / math.max(1, columns - 1)
+        while k < #points and points[k + 1].t <= t do
+            k = k + 1
+        end
+        values[column] = k > 0 and points[k].v or nil
+    end
+    return values
+end
+
 -- Time between a graph's time labels, from which the first that fits is taken:
 -- in minutes up to a day, then in days.
 local TIME_STEPS = { 15, 30, 60, 120, 180, 240, 360, 720 }

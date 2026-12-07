@@ -87,6 +87,91 @@ function HAUtil.haLanguage(lang)
     return special[lang] or (lang:match("^(%a+)") or "en"):lower()
 end
 
+-- Where weeks start on Sunday or Saturday (the Unicode CLDR's week data, which
+-- browsers use for Home Assistant's "use language setting"); elsewhere on Monday.
+local SUNDAY_REGIONS = {}
+for region in ("AG AS BD BR BS BT BW BZ CA CN CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR LA MH MM MO MT "
+    .. "MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW"):gmatch("%u%u") do
+    SUNDAY_REGIONS[region] = true
+end
+local SATURDAY_REGIONS = {}
+for region in ("AE AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY"):gmatch("%u%u") do
+    SATURDAY_REGIONS[region] = true
+end
+-- Where a 12-hour clock is usual (10:00 PM rather than 22:00).
+local TWELVE_HOUR_REGIONS = {}
+for region in ("US CA AU NZ IN PH PK BD EG SA AE JO KW QA BH OM IQ SY KR TW HK MX CO VE"):gmatch("%u%u") do
+    TWELVE_HOUR_REGIONS[region] = true
+end
+-- The region a language without one means, as browsers take it (en is en-US).
+local LANGUAGE_REGIONS = {
+    en = "US", pt = "BR", zh = "CN", ja = "JP", ko = "KR", he = "IL", hi = "IN", th = "TH", ar = "EG", fa = "IR",
+    id = "ID", bn = "BD", ur = "PK", my = "MM", km = "KH", lo = "LA", ne = "NP", am = "ET",
+}
+local WEEKDAYS = { sunday = 1, monday = 2, tuesday = 3, wednesday = 4, thursday = 5, friday = 6, saturday = 7 }
+
+--- A language tag's base language and region, e.g. "en-GB" -> en, GB; "zh-Hant" -> zh, TW.
+local function languageRegion(language)
+    local tag = tostring(language or "en"):gsub("_", "-")
+    local base = (tag:match("^(%a+)") or "en"):lower()
+    local region
+    for part in tag:gmatch("%-(%w+)") do
+        if part:match("^%a%a$") then
+            region = part:upper()
+        elseif part:lower() == "hant" and not region then
+            region = "TW"
+        end
+    end
+    return base, region or LANGUAGE_REGIONS[base]
+end
+
+--- The day weeks start on, as Home Assistant's frontend takes it: the user's
+--- "First day of the week", or with "use language setting" (the default) the
+--- one usual for their language and region.
+---@param locale table|nil "The user's settings, see HAClient:getLocalePreferences"
+---@param fallback_language string|nil "Without a language in them, e.g. KOReader's"
+---@return number "As os.date's wday: 1 for Sunday, 2 for Monday, ... 7 for Saturday"
+function HAUtil.firstWeekday(locale, fallback_language)
+    locale = type(locale) == "table" and locale or {}
+    local fixed = WEEKDAYS[locale.first_weekday]
+    if fixed then
+        return fixed
+    end
+    local _, region = languageRegion(type(locale.language) == "string" and locale.language or fallback_language)
+    return SUNDAY_REGIONS[region] and 1 or SATURDAY_REGIONS[region] and 7 or 2
+end
+
+--- Whether times show with a 12-hour clock, as Home Assistant's frontend takes
+--- it: the user's "Time format" (12 or 24 hours), with "use system setting" the
+--- device's (KOReader's own setting), with "use language setting" (the default)
+--- the one usual for their language and region.
+---@param locale table|nil "The user's settings, see HAClient:getLocalePreferences"
+---@param fallback_language string|nil "Without a language in them, e.g. KOReader's"
+---@param system_twelve boolean|nil "The device's own setting"
+---@return boolean
+function HAUtil.twelveHourClock(locale, fallback_language, system_twelve)
+    locale = type(locale) == "table" and locale or {}
+    if locale.time_format == "12" or locale.time_format == "24" then
+        return locale.time_format == "12"
+    end
+    if locale.time_format == "system" then
+        return system_twelve == true
+    end
+    local base, region = languageRegion(type(locale.language) == "string" and locale.language or fallback_language)
+    return TWELVE_HOUR_REGIONS[region] == true and base ~= "fr"
+end
+
+--- A time of day with the clock the user wants, e.g. "14:30" or "2:30 PM".
+---@param t number "Seconds since 1970"
+---@param twelve boolean "A 12-hour clock"
+---@return string
+function HAUtil.clockText(t, twelve)
+    if twelve then
+        return (os.date("%I:%M %p", t):gsub("^0", ""))
+    end
+    return os.date("%H:%M", t)
+end
+
 --- A number as Home Assistant shows it: rounded to `precision` decimals when given,
 --- with a decimal comma in languages that use one.
 ---@param value string|number "e.g. "21.437""
